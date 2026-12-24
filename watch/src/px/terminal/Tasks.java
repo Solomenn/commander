@@ -61,14 +61,14 @@ final class Tasks {
         save(st, a);
     }
 
-    /** 完成编号是 s 的这一步。s 不是正在做的那一步时不动，返回 false（例如 iPhone 和手表先后都点了履行）。 */
+    /** 完成编号是 s 的这一步。s 不是正在做的那一步时不动，返回 false（例如 iPhone 和手表先后都点了已执行）。 */
     static synchronized boolean done(Store st, String s) {
         try {
             JSONArray a = all(st);
             JSONObject t = a.optJSONObject(0), now = stepOf(t);
             if (now == null || !now.optString("s").equals(s)) return false;
             if (t.optInt("i") + 1 < t.getJSONArray("steps").length()) t.put("i", t.optInt("i") + 1);
-            else { a.remove(0); st.push("", "致... 践行者，“" + t.optString("title") + "”已履行，如指令之意。"); }
+            else { a.remove(0); st.push("", "致... " + t.optString("who") + "，“" + t.optString("title") + "”已执行。此乃指令之意。"); }
             save(st, a);
             return true;
         } catch (Exception e) { return false; }
@@ -107,7 +107,7 @@ final class Tasks {
         save(st, all(st));
     }
 
-    // ---- 提醒：看过这一步之后，过了它大约要的时间还没点履行，就再震一次 ----
+    // ---- 提醒：看过这一步之后，过了它大约要的时间还没点已执行，就再震一次 ----
 
     static boolean opened(Store st, JSONObject step) { return step != null && step.optString("s").equals(st.p.getString("opened", "")); }
 

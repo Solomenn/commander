@@ -197,8 +197,8 @@ public final class Link extends Service {
     }
 
     private static String why(Exception e) {
-        if (e instanceof java.net.UnknownHostException) return "手表连不上这个 LLM 地址";
-        if (e instanceof java.net.SocketTimeoutException) return "LLM 太久没有回应";
+        if (e instanceof java.net.UnknownHostException) return "手表连不上这个 LLM 地址，检查地址和网络。";
+        if (e instanceof java.net.SocketTimeoutException) return "LLM 没有回应，再试一次。";
         return e.getMessage() == null ? e.toString() : e.getMessage();
     }
 

@@ -32,6 +32,7 @@ public final class Main extends Activity {
     }
 
     @Override protected void onPause() { Link.changed = () -> { }; screen.pause(); super.onPause(); }
+    @Override public void onBackPressed() { if (!screen.locked()) super.onBackPressed(); }
     @Override protected void onDestroy() { out.shutdown(); super.onDestroy(); }
 
     private void refresh() {
