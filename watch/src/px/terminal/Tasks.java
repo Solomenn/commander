@@ -137,7 +137,7 @@ final class Tasks {
         return true;
     }
 
-    /** 分成几份发给 iPhone 和 Mac：ntfy.sh 一条消息最多 4096 字节，加密后会变长，所以每份正文不超过 2700 字节 */
+    /** 分成几份发给 iPhone 和 Mac：中转站一条消息最多 4096 字节，加密后会变长，所以每份正文不超过 2700 字节 */
     static List<JSONArray> parts(Store st) {
         List<JSONArray> out = new ArrayList<>();
         JSONArray a = all(st), cur = new JSONArray();

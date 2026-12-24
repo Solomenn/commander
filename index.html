@@ -92,7 +92,7 @@ input{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;f
 </form></dialog>
 <script>
 'use strict';
-const RELAY='https://ntfy.sh', $=i=>document.getElementById(i), enc=new TextEncoder(), dec=new TextDecoder();
+const RELAY='https://ntfy.riellen.top', $=i=>document.getElementById(i), enc=new TextEncoder(), dec=new TextDecoder();
 const mem={get(k,d){try{return JSON.parse(localStorage.getItem('px.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('px.'+k,JSON.stringify(v))}catch{}}};
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches, FLOWER=document.querySelector('#nokey path').getAttribute('d');
 let secret=location.hash.slice(1), topic, key, es, helloT, waitT, cfgId='', online=false;
@@ -109,7 +109,7 @@ async function seal(o){const iv=crypto.getRandomValues(new Uint8Array(12));
 async function open_(s){const a=ub64(s);return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12)},key,a.slice(12))))}
 async function send(o){const body=await seal({f:'c',...o});
   for(let k=0;;k++){const r=await fetch(`${RELAY}/${topic}`,{method:'POST',body});if(r.ok)return;
-    if(r.status!=429||k==4)throw Error(r.status==429?'传令过于频繁，几分钟后再试':'传令中断：ntfy.sh 返回 '+r.status);
+    if(r.status!=429||k==4)throw Error(r.status==429?'传令过于频繁，几分钟后再试':'传令中断：中转站返回 '+r.status);
     await new Promise(f=>setTimeout(f,4000*(k+1)))}}
 const newId=()=>[...crypto.getRandomValues(new Uint8Array(5))].map(b=>b.toString(16).padStart(2,'0')).join('');
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
@@ -154,7 +154,7 @@ const tell=(x,bad)=>{$('say').textContent=x;$('say').className=bad?'err':''};
 let sent={id:'',x:''}; // 正在让 LLM 拆的那段话；没拆成就放回输入框
 function back(){if(sent.x&&!$('in').value)$('in').value=sent.x;sent={id:'',x:''}}
 async function act(o,busy,id=newId()){if(busy){wait=id;clearTimeout(waitT);waitT=setTimeout(()=>{if(wait==id){wait='';tell(online?'终端尚无回应，连上后继续':'终端未连上，连上后继续');draw()}},busy);draw()}
-  try{if(!sent.id)tell('');await send({id,...o});return id}catch(e){if(wait==id)wait='';tell(e instanceof TypeError?'传令中断：连不上 ntfy.sh。检查网络后再试':e.message,1);draw()}}
+  try{if(!sent.id)tell('');await send({id,...o});return id}catch(e){if(wait==id)wait='';tell(e instanceof TypeError?'传令中断：连不上中转站。检查网络后再试':e.message,1);draw()}}
 async function plan(){const x=$('in').value.trim();if(!x){$('in').focus();return}if(sent.id)return;
   if(!mem.get('llm')){openCfg('纺织需要 LLM。先填接口，接通后自动开始');after=plan;return}
   const id=newId();sent={id,x};$('in').value='';const now=cur(); // 手上有一步时不盖住它，只在状态行里说
@@ -179,7 +179,7 @@ $('in').onkeydown=e=>{if(e.key=='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefaul
 
 // ---- 收手表的消息 ----
 function setOn(v){online=v;$('dot').className=v?'on':'';$('dot').ariaLabel=$('dot').title=v?'终端已连上':'终端未连上'}
-async function hello(){clearTimeout(helloT);try{hiId=newId();await send({t:'hi',id:hiId,rev});helloT=setTimeout(()=>{setOn(false);tell('终端无回应。确认手表已联网，指令为它保留 12 小时',1)},9000)}catch(e){setOn(false);tell('传令中断：连不上 ntfy.sh',1)}}
+async function hello(){clearTimeout(helloT);try{hiId=newId();await send({t:'hi',id:hiId,rev});helloT=setTimeout(()=>{setOn(false);tell('终端无回应。确认手表已联网，指令为它保留 12 小时',1)},9000)}catch(e){setOn(false);tell('传令中断：连不上中转站',1)}}
 function listen(){since0=Date.now();es&&es.close();es=new EventSource(`${RELAY}/${topic}/sse?since=${mem.get('since')||'12h'}`);
   const me=es;es.onerror=()=>{if(me===es&&es.readyState==2)setTimeout(()=>me===es&&listen(),5000)}; // 浏览器不再自动重连时，隔 5 秒重连
   es.onmessage=async e=>{const v=JSON.parse(e.data);if(v.event&&v.event!='message')return;let m;try{m=await open_(v.message)}catch{return}
@@ -205,7 +205,7 @@ $('dlg').querySelector('form').onsubmit=async e=>{e.preventDefault();const base=
   if(!/^https?:\/\//.test(base)||!model){$('note').className='err';$('note').textContent='接口地址要以 http:// 或 https:// 开头，模型名不能空';return}
   mem.set('cfg',{base,model});cfgId=newId();$('note').className='';$('note').textContent='接通中……';
   clearTimeout(cfgT);cfgT=setTimeout(()=>{$('note').className='err';$('note').textContent='终端无回应。确认手表已联网后再试'},60000);
-  try{await send({t:'cfg',id:cfgId,base,model,key:k})}catch(e){clearTimeout(cfgT);$('note').className='err';$('note').textContent=e instanceof TypeError?'传令中断：连不上 ntfy.sh':e.message}};
+  try{await send({t:'cfg',id:cfgId,base,model,key:k})}catch(e){clearTimeout(cfgT);$('note').className='err';$('note').textContent=e instanceof TypeError?'传令中断：连不上中转站':e.message}};
 $('gear').onclick=openCfg;
 $('copy').onclick=async()=>{const u=location.href.split('#')[0]+'#'+secret;try{await navigator.clipboard.writeText(u);tell('配对链接已复制，勿示于他人')}catch{prompt('复制这个配对链接',u)}setTimeout(()=>tell(''),4000)};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&key){listen();hello()}});

@@ -35,7 +35,7 @@ final class Store {
     }
 
     String secret() { return p.getString("secret", ""); }
-    String relay() { return p.getString("relay", "https://ntfy.sh"); }
+    String relay() { return p.getString("relay", "https://ntfy.riellen.top"); }
     String topic() { return "px" + hex(sha("topic:" + secret())).substring(0, 32); }
     String pairUrl() { return PAGE + "#" + secret(); }
 
