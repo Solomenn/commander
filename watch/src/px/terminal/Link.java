@@ -246,12 +246,20 @@ public final class Link extends Service {
         PowerManager.WakeLock scr = getSystemService(PowerManager.class).newWakeLock(
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "px:screen");
         scr.acquire(8000);
-        getSystemService(Vibrator.class).vibrate(VibrationEffect.createWaveform(new long[]{0, 90, 70, 90, 70, 260, 500, 90, 70, 90, 70, 260}, -1));
+        buzz(this, 0, 90, 70, 90, 70, 260, 500, 90, 70, 90, 70, 260);
         getSystemService(NotificationManager.class).notify(2, new Notification.Builder(this, "in").setSmallIcon(R.drawable.icon)
             .setContentTitle("指令已送达").setCategory(Notification.CATEGORY_CALL).setAutoCancel(true)
             .setContentIntent(openMain()).setFullScreenIntent(openMain(), true).build());
         try { startActivity(new Intent(this, Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
         changed.run();
+    }
+
+    /** 震动：t 是停、震、停、震……各多少毫秒。90 毫秒以上的用最大力度，短的轻一些。按闹钟的级别震，手表开着勿扰或关了触感也震 */
+    static void buzz(Context c, long... t) {
+        int[] a = new int[t.length];
+        for (int k = 1; k < t.length; k += 2) a[k] = t[k] >= 90 ? 255 : 110;
+        c.getSystemService(Vibrator.class).vibrate(VibrationEffect.createWaveform(t, a, -1),
+            new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build());
     }
 
     private PendingIntent openMain() {

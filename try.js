@@ -1,0 +1,60 @@
+'use strict';
+// 试用模式：在浏览器里做手表做的事，收发的消息和手表一样，只是不经过中转站。提示词和手表读的是同一份（watch/assets）。
+// 对应手表上的 Tasks.java、Store.java（记忆）、Llm.java、Link.java。
+{
+const W=mem.get('watch')||{tasks:[],rev:0,paused:false,mem:'',mrev:0,base:'',model:'',key:''};
+const keep=()=>mem.set('watch',W);
+const out=m=>{line=line.then(()=>handle({f:'w',...m})).catch(e=>console.error(e))};
+const sync=ack=>{W.rev++;keep();out({t:'tasks',rev:W.rev,k:0,n:1,a:structuredClone(W.tasks),pause:W.paused,ack});if(W.told!=W.mrev)sendM()};
+const sendM=()=>{W.told=W.mrev;keep();out({t:'mem',r:W.mrev,k:0,n:1,x:W.mem})};
+
+// ---- 任务表 ----
+const cut=(x,n)=>String(x??'').trim().replaceAll('\n',' ').slice(0,n);
+function clean(raw,max){const r=[];
+  for(const o of raw){const many='from' in o&&'to' in o;let x=String(o.x??'');if(many&&!x.includes('{n}'))x='第{n}份：'+x;
+    for(let n=many?+o.from:0;n<=(many?+o.to:0)&&r.length<max;n++){const y=cut(x.replaceAll('{n}',n),60);if(y)r.push({s:newId(),x:y,m:Math.max(1,Math.min(90,+o.m||5))})}}
+  return r}
+
+// ---- 记忆 ----
+const isLog=l=>/^\[\d\d-\d\d\] /.test(l), setM=x=>{W.mem=x.trim().slice(0,6000);W.mrev++};
+function learn(x){x=cut(x,201);const l=W.mem?W.mem.split('\n'):[];if(!x||x.length>200||x[0]=='['||l.includes(x))return;const k=l.findIndex(isLog);l.splice(k<0?l.length:k,0,x);setM(l.join('\n'))}
+function log(x){const d=new Date(),z=n=>String(n).padStart(2,'0'),l=[...W.mem.split('\n'),`[${z(d.getMonth()+1)}-${z(d.getDate())}] ${x}`];let extra=l.filter(isLog).length-20;setM(l.filter(y=>!isLog(y)||extra--<=0).join('\n'))}
+
+// ---- LLM ----
+async function call(system,user,effort){let url=W.base.replace(/\/+$/,'');if(!W.base||!W.model)throw Error('尚未填写 LLM 接口。');if(!url.endsWith('/chat/completions'))url+='/chat/completions';
+  const body={model:W.model,messages:[{role:'system',content:system},{role:'user',content:user}]};
+  if(url.includes('deepseek.com')){body.thinking={type:effort?'enabled':'disabled'};if(effort)body.reasoning_effort=effort}
+  let r;try{r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...(W.key&&{Authorization:'Bearer '+W.key})},body:JSON.stringify(body),signal:AbortSignal.timeout(180000)})}
+  catch(e){throw Error(e.name=='TimeoutError'?'LLM 没有回应':'浏览器连不上这个 LLM 地址')}
+  const t=await r.text();if(!r.ok){let m=t;try{m=JSON.parse(t).error.message}catch{}throw Error(`LLM 返回 ${r.status}：${m.slice(0,160)}`)}
+  const x=(JSON.parse(t).choices[0].message.content||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim();if(!x)throw Error('LLM 只回了空白，再试一次。');return x}
+async function json(name,user,field,ask,effort){const [a,b]=await Promise.all(['rule',name].map(async n=>{const r=await fetch(`watch/assets/${n}.txt`,{cache:'no-cache'});if(!r.ok)throw Error('读不到提示词');return r.text()}));
+  for(let k=0;;k++){const r=await call(a+b,user,effort);
+    try{const o=JSON.parse(r.slice(r.indexOf('{'),r.lastIndexOf('}')+1));if(ask&&String(o.ask??'').trim()||o[field].length)return o}catch{}
+    if(k)throw Error('LLM 答非所问，再试一次或换个模型。')}}
+const memo=()=>`记忆：\n${W.mem||'（空）'}\n\n`;
+function plan(x){const d=new Date(),w='日一二三四五六'[d.getDay()],asked=x.includes('\n问：');
+  return json('plan',`${memo()}现在是${d.getMonth()+1}月${d.getDate()}日 星期${w} ${d.toTimeString().slice(0,5)}。他写的话：\n${x}`+(asked?'\n\n你已经问过了，“答：”后面是他的回答。不要再问，按已有的信息拆。':''),'tasks',!asked,'high')}
+async function split(t){const s=t.steps,i=t.i,l=s.map((o,k)=>`${k+1}. ${o.x}${k<i?'（已做完）':''}\n`).slice(Math.max(0,i-3),i+4).join('');
+  return (await json('split',`${memo()}任务：${t.title}，共 ${s.length} 步\n前后几步：\n${l}`+(s[i].px?`这一步是从“${s[i].px}”里拆出来的，还是太难。\n`:'')+`他做不动的是这一步：${s[i].x}`,'steps',false,'low')).steps}
+
+// ---- 收网页发来的消息 ----
+const st=(id,s,x='')=>out({t:'st',id,s,x});
+const on={
+  hi(m){out({t:'on',id:m.id,m:W.model,r:W.mrev});if(m.rev!=W.rev){W.rev--;sync('')}if(m.mrev!=W.mrev)sendM()},
+  say(m){st(m.id,'got')},
+  async plan(m){st(m.id,'got');try{const o=await plan(m.x);if(!o.tasks?.length)return st(m.id,'ask',cut(o.ask,200));
+    (o.remember||[]).slice(0,5).forEach(learn);
+    for(const t of o.tasks.slice(0,5)){const steps=clean(t.steps,100);if(steps.length)W.tasks.push({id:newId(),title:cut(t.title||'未命名',24),who:cut(t.who||'受令者',10),steps,i:0})}
+    st(m.id,'ok');sync('')}catch(e){st(m.id,'err',e.message)}},
+  async stuck(m){st(m.id,'got');const t=W.tasks[0],now=t&&t.steps[t.i];if(!now||now.s!=m.s)return sync('');
+    try{const small=clean(await split(t),5),k=t.steps.indexOf(now);if(W.tasks[0]!=t||k!=t.i||!small.length)return sync('');
+      t.steps.splice(k,1,...small.map(x=>({...x,p:now.p||now.s,px:now.px||now.x})));log(`做不动，换成了更小的几步：“${now.x}”（${t.title}）`);sync('')}catch(e){st(m.id,'err',e.message)}},
+  mem(m){if(!m.k)W.in=[];W.in[m.k]=m.x;if(W.in.filter(x=>x!=null).length==m.n){setM(W.in.join(''));delete W.in;sendM()}},
+  async cfg(m){W.base=m.base;W.model=m.model;if(m.key)W.key=m.key;keep();try{await call('只回一个字。','好','');st(m.id,'ok',W.model)}catch(e){st(m.id,'err',e.message)}}};
+for(const k of ['done','first','go','del','pause'])on[k]=m=>{const t=k=='del'?W.tasks.find(t=>t.id==m.x):W.tasks[0];
+  if(k=='del'&&t?.i){const g=prog(t);log(`停下：${t.title}，做完 ${g.done}/${g.n}`)}
+  OPS[k](W,m);if(k=='done'&&t&&!W.tasks.includes(t))log(`已执行：${t.title}`);sync(m.id)};
+send=async o=>{setTimeout(()=>on[o.t](structuredClone(o)))};
+listen=()=>{since0=0};
+}

@@ -104,7 +104,8 @@ input{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;f
 <script>
 'use strict';
 const RELAY='https://relay.riellen.top:8443', $=i=>document.getElementById(i), enc=new TextEncoder(), dec=new TextDecoder();
-const mem={get(k,d){try{return JSON.parse(localStorage.getItem('px.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('px.'+k,JSON.stringify(v))}catch{}}};
+const TRY=location.search=='?try', PX=TRY?'pxtry.':'px.'; // 试用：地址后面带 ?try，没有手表也能用，try.js 在浏览器里代替手表
+const mem={get(k,d){try{return JSON.parse(localStorage.getItem(PX+k))??d}catch{return d}},set(k,v){try{localStorage.setItem(PX+k,JSON.stringify(v))}catch{}}};
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches, FLOWER=document.querySelector('#nokey path').getAttribute('d');
 let secret=location.hash.slice(1), topic, key, es, helloT, waitT, cfgId='', online=false;
 let tasks=[], paused=false; // 屏上看到的任务表
@@ -235,7 +236,8 @@ const prev=(t,c)=>{const k=t.steps.findIndex(x=>x.s==c.s);return k>=0&&k<t.i}; /
 let line=Promise.resolve(); // 一条处理完再处理下一条，解密和解压快慢不同也不会乱序
 const unzip=async z=>JSON.parse(await new Response(new Blob([ub64(z)]).stream().pipeThrough(new DecompressionStream('deflate'))).text());
 async function got(v){if(v.event&&v.event!='message')return;let m;try{m=await open_(v.message)}catch{return}
-    mem.set('since',v.time);if(m.f!='w')return;
+    mem.set('since',v.time);await handle(m)}
+async function handle(m){if(m.f!='w')return;
     if(m.t=='on'?m.id==hiId:Date.now()-since0>3000){ // 刚连上时收到的是旧消息，不能说明手表在线
       clearTimeout(helloT);if(!online)tell('');setOn(true)}
     if(m.t=='on'){mem.set('llm',m.m||'');if(m.id==hiId&&m.r===0&&memory)sendMem(memory); // 手表重装过，记忆是空的：把这里的副本还给它
@@ -277,12 +279,13 @@ $('memo').querySelector('form').onsubmit=async e=>{e.preventDefault();const x=$(
 $('copy').onclick=async()=>{const u=location.href.split('#')[0]+'#'+secret;try{await navigator.clipboard.writeText(u);tell('已复制')}catch{prompt('复制这个配对链接',u)}setTimeout(()=>tell(''),4000)};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&key){listen();hello()}});
 
-(async()=>{if(!/^[0-9a-f]{32}$/.test(secret))secret=mem.get('secret','');
+(async()=>{if(TRY){await new Promise((ok,no)=>{const x=el('script');x.src='try.js';x.onload=ok;x.onerror=no;document.head.append(x)});$('copy').hidden=true}
+  else{if(!/^[0-9a-f]{32}$/.test(secret))secret=mem.get('secret','');
   if(!secret){$('nokey').hidden=false;return}
   if(mem.get('secret')!=secret){['tasks','plans','since','llm'].forEach(k=>mem.set(k,null));const b=mem.get('mem');if(b)mem.set('mem',{memory:b.memory,mrev:-1});mem.set('secret',secret)} // 换了手表或重装：任务清掉，记忆留着还给手表
   if(location.hash.slice(1)!=secret)history.replaceState(null,'','#'+secret); // 留在地址里：添加到主屏幕或程序坞后还能认出配对
   topic='px'+[...await sha('topic:'+secret)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,32);
-  key=await crypto.subtle.importKey('raw',await sha('enc:'+secret),'AES-GCM',false,['encrypt','decrypt']);
+  key=await crypto.subtle.importKey('raw',await sha('enc:'+secret),'AES-GCM',false,['encrypt','decrypt'])}
   const b=mem.get('mem');if(b){memory=b.memory;mrev=b.mrev}
   const m=mem.get('tasks');if(m&&m.tasks){base={tasks:m.tasks,rev:m.rev,paused:m.paused};pend=(m.pend||[]).filter(o=>Date.now()-o.at<432e5);view()}
   plans=mem.get('plans',[])||[];

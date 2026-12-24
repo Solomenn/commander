@@ -19,6 +19,7 @@ final class Store {
     private static final SecureRandom RND = new SecureRandom();
     private static Store one;
     final SharedPreferences p;
+    final android.content.res.AssetManager assets;
 
     static synchronized Store get(Context c) {
         if (one == null) one = new Store(c.getApplicationContext());
@@ -27,6 +28,7 @@ final class Store {
 
     private Store(Context c) {
         p = c.getSharedPreferences("px", 0);
+        assets = c.getAssets();
         if (!p.contains("secret")) {
             byte[] b = new byte[16];
             RND.nextBytes(b);

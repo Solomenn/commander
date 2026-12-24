@@ -31,6 +31,9 @@ final class Screen extends View {
     private static final int STEP = 45;                       // 乱码每 45 毫秒换一次
     private static final int FULL = 900, BODY0 = 1250, BODY1 = 3300; // 满屏乱码到此为止；正文第一个字、最后一个字定住（毫秒）
 
+    /** 每条指令破译时的震动：出现时重震一下，逐字定住时轻轻地一下一下，全部定住时再重震一下（到 BODY1 为止） */
+    private static final long[] DECODE = {0, 180, 1070, 25, 275, 25, 275, 25, 275, 25, 275, 25, 275, 25, 275, 25, 225, 260};
+
     private static final String[] FLOWER = {
         ".............#.............",
         "............###............",
@@ -269,7 +272,7 @@ final class Screen extends View {
                 open();
                 break;
             case TEXT:
-                if (SystemClock.uptimeMillis() - t0 < BODY1) { t0 = SystemClock.uptimeMillis() - BODY1 - 500; beep.stop(); invalidate(); return; }
+                if (SystemClock.uptimeMillis() - t0 < BODY1) { t0 = SystemClock.uptimeMillis() - BODY1 - 500; beep.stop(); ((Main) getContext()).quiet(); Link.buzz(getContext(), 0, 260); invalidate(); return; }
                 break;
             case WAIT:                                        // 不等了：回到这一步；拆好以后会再通知
                 show(step);
@@ -511,7 +514,7 @@ final class Screen extends View {
     }
 
     private void text(Canvas c) {
-        if (t0 == 0) { t0 = SystemClock.uptimeMillis(); beep.decode(BODY0, BODY1); }
+        if (t0 == 0) { t0 = SystemClock.uptimeMillis(); beep.decode(BODY0, BODY1); Link.buzz(getContext(), DECODE); }
         long t = SystemClock.uptimeMillis() - t0;
         float w = getWidth(), lh = size * LINE;
         boolean done = t >= BODY1;
