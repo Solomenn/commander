@@ -6,7 +6,6 @@ import android.os.Bundle;
 import android.os.Vibrator;
 import android.view.InputDevice;
 import android.view.MotionEvent;
-import android.view.WindowManager;
 import org.json.JSONObject;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -19,6 +18,7 @@ public final class Main extends Activity {
         super.onCreate(b);
         Store st = Store.get(this);
         screen = new Screen(this, st, id -> {
+            if (id.isEmpty()) return;
             try { Link.post(this, out, new JSONObject().put("t", "st").put("id", id).put("s", "read")); } catch (Exception ignored) { }
         });
         setContentView(screen);
@@ -36,14 +36,11 @@ public final class Main extends Activity {
 
     private void refresh() {
         screen.refresh();
-        if (screen.busy()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getSystemService(NotificationManager.class).cancel(2);
     }
 
     void quiet() {
         getSystemService(Vibrator.class).cancel();
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     /** OPPO 手表的表冠报的是鼠标滚轮（AXIS_VSCROLL），其他手表报 AXIS_SCROLL，两种都接。 */

@@ -5,6 +5,7 @@ import android.content.*;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.*;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -19,6 +20,7 @@ import java.util.concurrent.Executors;
 /** 一直连着中转服务，收 iPhone / Mac 发来的消息，再把结果发回去。 */
 public final class Link extends Service {
     static volatile boolean online;
+    static volatile boolean splitting;                        // 正在让 LLM 把卡住的一步拆小
     static volatile Runnable changed = () -> { };
 
     private final ExecutorService out = Executors.newSingleThreadExecutor();
@@ -30,7 +32,13 @@ public final class Link extends Service {
     private volatile HttpURLConnection conn;
     private PowerManager.WakeLock cpu;
 
-    static void start(Context c) { c.startForegroundService(new Intent(c, Link.class)); }
+    static void start(Context c) { act(c, "wake", ""); }
+
+    /** 让服务做一件事。what：wake 确认连接并检查提醒；sync 任务表变了，告诉 iPhone 和 Mac；stuck 把编号是 arg 的一步拆小 */
+    static void act(Context c, String what, String arg) {
+        if (what.equals("stuck")) splitting = true;
+        c.startForegroundService(new Intent(c, Link.class).putExtra("what", what).putExtra("arg", arg));
+    }
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -54,9 +62,50 @@ public final class Link extends Service {
     @Override public int onStartCommand(Intent i, int f, int id) {
         getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
             SystemClock.elapsedRealtime() + 600000, PendingIntent.getBroadcast(this, 0, new Intent(this, Wake.class), 0));
+        String what = i == null || i.getStringExtra("what") == null ? "wake" : i.getStringExtra("what");
+        if (what.equals("sync")) sync();
+        if (what.equals("stuck")) stuck(i.getStringExtra("arg"), "");
+        if (Tasks.nudge(st)) announce();
+        alarm();
         if (loop == null) { loop = new Thread(this::run, "link"); loop.start(); }
         else if (SystemClock.elapsedRealtime() - lastLine > 100000) { cpu.acquire(20000); reconnect(); }
         return START_STICKY;
+    }
+
+    /** 按任务表里定好的时间设下一次提醒的闹钟 */
+    private void alarm() {
+        AlarmManager am = getSystemService(AlarmManager.class);
+        PendingIntent pi = PendingIntent.getBroadcast(this, 1, new Intent(this, Wake.class).setAction("nudge"), 0);
+        long at = Tasks.step(st) == null ? 0 : Tasks.nudgeAt(st);
+        if (at == 0) am.cancel(pi); else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+    }
+
+    /** 任务表变了：发给 iPhone 和 Mac，重设闹钟，刷新手表画面 */
+    private void sync() {
+        try {
+            java.util.List<JSONArray> ps = Tasks.parts(st);
+            for (int k = 0; k < ps.size(); k++) send(new JSONObject().put("t", "tasks").put("rev", st.p.getInt("rev", 0))
+                .put("k", k).put("n", ps.size()).put("a", ps.get(k)).put("pause", Tasks.paused(st)));
+        } catch (Exception ignored) { }
+        alarm();
+        changed.run();
+    }
+
+    /** 把编号是 s 的一步拆小。id 是 iPhone 或 Mac 发来的消息编号；手表上点的没有编号 */
+    private void stuck(String s, String id) {
+        splitting = true;
+        changed.run();
+        llm.execute(() -> {
+            try {
+                JSONObject now = Tasks.step(st);
+                if (now == null || !now.optString("s").equals(s)) { sync(); return; }
+                Tasks.replace(st, s, Llm.split(st.p, Tasks.head(st), now.optString("x")));
+                splitting = false;
+                sync();
+                if (!id.isEmpty()) announce();
+            } catch (Exception e) { state(id, "err", why(e)); }
+            finally { splitting = false; changed.run(); }
+        });
     }
 
     @Override public void onDestroy() { stop = true; reconnect(); out.shutdown(); llm.shutdown(); }
@@ -111,17 +160,35 @@ public final class Link extends Service {
             String id = m.optString("id"), x = m.optString("x");
             if (!st.p.getBoolean("paired", false)) { st.p.edit().putBoolean("paired", true).apply(); changed.run(); }
             switch (m.optString("t")) {
-                case "hi": send(new JSONObject().put("t", "on").put("m", st.p.getString("model", ""))); break;
-                case "say": arrive(id, x); break;
-                case "ask": llm.execute(() -> {
-                    try { arrive(id, Llm.write(st.p, x)); } catch (Exception e) { state(id, "err", why(e)); }
+                case "hi":
+                    send(new JSONObject().put("t", "on").put("m", st.p.getString("model", "")));
+                    if (m.optInt("rev", -1) != st.p.getInt("rev", 0)) sync();
+                    break;
+                case "say": if (!x.trim().isEmpty()) { st.push(id, x.trim()); state(id, "got", ""); announce(); } break;
+                case "plan": llm.execute(() -> {
+                    try {
+                        boolean free = Tasks.head(st) == null;
+                        Tasks.add(st, Llm.plan(st.p, x));
+                        state(id, "ok", "");
+                        sync();
+                        if (free) announce();                          // 手上有任务时不打断，新任务排在后面
+                    } catch (Exception e) { state(id, "err", why(e)); }
                 }); break;
+                case "done":
+                    boolean moved = Tasks.done(st, m.optString("s"));
+                    sync();                                            // 没有这一步时也回一份任务表，让网页对上
+                    if (moved) announce();
+                    break;
+                case "stuck": stuck(m.optString("s"), id); break;
+                case "first": Tasks.first(st, x); sync(); announce(); break;
+                case "del": Tasks.remove(st, x); sync(); break;
+                case "pause": Tasks.pause(st, m.optBoolean("v")); sync(); break;
                 case "cfg":
                     SharedPreferences.Editor e = st.p.edit().putString("base", m.optString("base").trim()).putString("model", m.optString("model").trim());
                     if (!m.optString("key").isEmpty()) e.putString("key", m.optString("key").trim());
                     e.apply();
                     llm.execute(() -> {
-                        try { Llm.write(st.p, "喝一口水"); state(id, "ok", st.p.getString("model", "")); }
+                        try { Llm.call(st.p, "只回一个字。", "好"); state(id, "ok", st.p.getString("model", "")); }
                         catch (Exception ex) { state(id, "err", why(ex)); }
                     });
             }
@@ -134,15 +201,13 @@ public final class Link extends Service {
         return e.getMessage() == null ? e.toString() : e.getMessage();
     }
 
-    private void arrive(String id, String text) {
-        if (text.trim().isEmpty()) return;
-        st.push(id, text.trim());
-        state(id, "got", text.trim());
+    /** 亮屏、震动、打开画面。没有要看的东西时不动 */
+    private void announce() {
+        if (st.peek() == null && Tasks.step(st) == null) return;
         PowerManager.WakeLock scr = getSystemService(PowerManager.class).newWakeLock(
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "px:screen");
         scr.acquire(8000);
-        getSystemService(Vibrator.class).vibrate(VibrationEffect.createWaveform(
-            new long[]{0, 90, 70, 90, 70, 260, 500, 90, 70, 90, 70, 260, 500, 90, 70, 90, 70, 260}, -1));
+        getSystemService(Vibrator.class).vibrate(VibrationEffect.createWaveform(new long[]{0, 90, 70, 90, 70, 260, 500, 90, 70, 90, 70, 260}, -1));
         getSystemService(NotificationManager.class).notify(2, new Notification.Builder(this, "in").setSmallIcon(R.drawable.icon)
             .setContentTitle("指令已送达").setCategory(Notification.CATEGORY_CALL).setAutoCancel(true)
             .setContentIntent(openMain()).setFullScreenIntent(openMain(), true).build());

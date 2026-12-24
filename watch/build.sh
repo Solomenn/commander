@@ -6,7 +6,7 @@ BT=$ANDROID_HOME/build-tools/36.0.0; JAR=$ANDROID_HOME/platforms/android-30/andr
 rm -rf out; mkdir -p out/gen out/cls
 $BT/aapt2 compile --dir res -o out/res.zip
 $BT/aapt2 link -o out/a.apk -I $JAR --manifest AndroidManifest.xml -A assets --java out/gen out/res.zip
-javac -nowarn -encoding UTF-8 -source 8 -target 8 -bootclasspath $JAR -classpath $BT/core-lambda-stubs.jar -d out/cls $(find src out/gen -name '*.java') 2>&1 | grep -v -i 'warning\|JAVA_\|^Note' || true
+javac -nowarn -encoding UTF-8 -source 8 -target 8 -bootclasspath $JAR -classpath $BT/core-lambda-stubs.jar -d out/cls $(find src out/gen -name '*.java') 2>&1 | grep -v 'JAVA_\|^Note\|^warning\|warnings\?$' || true
 $BT/d8 --release --lib $JAR --min-api 28 --output out $(find out/cls -name '*.class')
 (cd out && zip -q a.apk classes.dex)
 $BT/zipalign -f 4 out/a.apk out/b.apk

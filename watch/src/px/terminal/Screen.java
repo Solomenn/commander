@@ -17,12 +17,14 @@ import java.util.function.Consumer;
  *   PAIR   没配对：二维码
  *   IDLE   待机：像素花
  *   RECV   指令到了还没看：像素花 + "- Click to Receive -"，点一下开始破译
- *   TEXT   满屏乱码 → 正文逐字定住，末尾光标闪烁；看完再点一下收起
+ *   TEXT   一条指令，或正在做的一步（下方有“卡住”“完成”，上方一排方块是第几步）：满屏乱码 → 正文逐字定住，末尾光标闪烁
+ *   WAIT   点了“卡住”，等 LLM 把这一步拆小：一直乱码
  */
 final class Screen extends View {
-    private static final int PAIR = 0, IDLE = 1, RECV = 2, TEXT = 3;
+    private static final int PAIR = 0, IDLE = 1, RECV = 2, TEXT = 3, WAIT = 4;
     private static final int INK = 0xFFD6FFFF, BODY = 0xFF7DF0F5, GLOW = 0xFF12B4DC, DIM = 0xFF3E8C9C;
     private static final String JUNK = "!#$%&*+/<=>?@[]^{|}~0123456789ABCDEFGHKMNPRSTVXYZ";
+    private static final float BOTTOM = .74f;                 // 显示步骤时，从屏高的这个比例往下是两个按钮
     private static final float LINE = 1.3f;                   // 行高是字号的几倍
     private static final int STEP = 45;                       // 乱码每 45 毫秒换一次
     private static final int FULL = 900, BODY0 = 1250, BODY1 = 3300; // 满屏乱码到此为止；正文第一个字、最后一个字定住（毫秒）
@@ -64,6 +66,7 @@ final class Screen extends View {
     private int mode = IDLE;
     private boolean showPair;
     private QrCode qr;
+    private JSONObject step;                                  // 屏上显示的是哪一步；显示普通指令时是 null
     private String curId;                                     // null 表示在重看上一条
     private String text = "";
     private long t0;
@@ -79,15 +82,14 @@ final class Screen extends View {
         this.read = read;
         g = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
-            @Override public boolean onSingleTapUp(MotionEvent e) { tap(); return true; }
+            @Override public boolean onSingleTapUp(MotionEvent e) { tap(e.getX(), e.getY()); return true; }
             @Override public void onLongPress(MotionEvent e) {
-                if (mode == IDLE) { showPair = true; refresh(); }
+                showPair = true; mode = PAIR; invalidate();
             }
             @Override public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) { scroll(dy); return true; }
         });
     }
 
-    boolean busy() { return mode == RECV || mode == TEXT; }
     void pause() { beep.stop(); }
 
     void scroll(float dy) {
@@ -97,39 +99,76 @@ final class Screen extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
-        // 只有待机画面认长按（调出二维码）；其他画面按多久都算点一下
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) g.setIsLongpressEnabled(mode == IDLE);
+        // 待机画面、以及步骤正文上认长按（调出二维码）；其他地方按多久都算点一下
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN)
+            g.setIsLongpressEnabled(mode == IDLE || mode == TEXT && step != null && e.getY() < getHeight() * BOTTOM);
         return g.onTouchEvent(e);
     }
 
-    /** 按现在保存的东西决定显示哪种画面；正在看的指令不打断。 */
+    private static boolean same(JSONObject a, JSONObject b) { return a != null && b != null && a.optString("s").equals(b.optString("s")); }
+
+    /** 按现在保存的东西决定显示哪种画面；正在看的普通指令不打断。 */
     void refresh() {
-        if (mode == TEXT) { invalidate(); return; }
+        JSONObject now = Tasks.step(st);
+        if (mode == WAIT) {
+            if (Link.splitting) { invalidate(); return; }
+            if (now != null && !same(now, step)) { open(); return; }        // 拆好了，直接破译新的一步
+        } else if (mode == TEXT && (step == null || same(now, step))) { invalidate(); return; }
         if (st.peek() != null) mode = RECV;
         else if (showPair || !st.p.getBoolean("paired", false)) mode = PAIR;
-        else mode = IDLE;
+        else if (now == null) mode = IDLE;
+        else if (Tasks.opened(st, now)) { show(now); t0 = SystemClock.uptimeMillis() - BODY1; }   // 看过的一步直接显示，不再破译
+        else mode = RECV;
         invalidate();
     }
 
-    private void tap() {
+    /** 破译下一样东西：先看普通指令，再看正在做的一步；都没有就回待机 */
+    private void open() {
+        beep.stop();
+        JSONObject m = st.peek(), now = Tasks.step(st);
+        if (m != null) {
+            step = null;
+            curId = m.optString("id");
+            st.pop();                                         // 点开就算看过；待机时点一下能重看
+            begin(m.optString("x"));
+        } else if (now != null) {
+            Tasks.open(st, now);
+            Link.act(getContext(), "wake", "");               // 从现在开始算这一步的时间
+            show(now);
+        } else { mode = IDLE; refresh(); }
+    }
+
+    private void show(JSONObject now) {
+        step = now;
+        curId = null;
+        JSONObject t = Tasks.head(st);
+        begin("致... " + t.optString("who") + "，" + now.optString("x"));
+    }
+
+    private void tap(float x, float y) {
         switch (mode) {
             case RECV:
                 ((Main) getContext()).quiet();
-                JSONObject m = st.peek();
-                if (m == null) { refresh(); return; }
-                curId = m.optString("id");
-                st.pop();                                     // 点开就算看过；待机时点一下能重看
-                begin(m.optString("x"));
+                open();
                 break;
             case TEXT:
                 if (SystemClock.uptimeMillis() - t0 < BODY1) { t0 = SystemClock.uptimeMillis() - BODY1 - 500; beep.stop(); invalidate(); return; }
-                beep.stop();
-                mode = IDLE;
-                refresh();
+                if (step == null) { mode = IDLE; if (Tasks.step(st) != null) open(); else refresh(); return; }
+                if (y < getHeight() * BOTTOM) return;
+                ((Main) getContext()).quiet();
+                if (x < getWidth() / 2f) {                    // 卡住
+                    Link.act(getContext(), "stuck", step.optString("s"));
+                    mode = WAIT;
+                    invalidate();
+                } else {                                      // 完成
+                    Tasks.done(st, step.optString("s"));
+                    Link.act(getContext(), "sync", "");
+                    open();
+                }
                 break;
             case IDLE:
                 String last = st.p.getString("last", "");
-                if (!last.isEmpty()) { curId = null; begin(last); }
+                if (!last.isEmpty()) { step = null; curId = null; begin(last); }
                 break;
             case PAIR:
                 if (st.p.getBoolean("paired", false)) { showPair = false; mode = IDLE; refresh(); }
@@ -161,20 +200,25 @@ final class Screen extends View {
         return d >= r ? 0 : 2 * (float) Math.sqrt(r * r - d * d);
     }
 
+    /** 正文能用的上下边界：显示步骤时，上面留给方块，下面留给按钮 */
+    private float upper() { return getHeight() * (step != null ? .165f : .17f); }
+    private float lower() { return getHeight() * (step != null ? BOTTOM : .83f); }
+
     private void layoutText() {
+        float mid = (upper() + lower()) / 2;
         for (int k = 4; k >= 3; k--) {                        // 字号是 12 的整数倍，像素才整齐
             size = 12 * k * unit();
             for (int n = 1; n <= 7; n++) {
-                float h = n * size * LINE, top = (getHeight() - h) / 2;
+                float h = n * size * LINE, top = mid - h / 2;
                 float w = chord(top, top + h);
-                if (w < size * 5) break;
+                if (w < size * 5 || step != null && h > lower() - upper()) break;
                 wrap((float) Math.floor(w / size) * size);
                 if (lines.size() <= n) { maxScroll = 0; return; }
             }
         }
         // 最小字号还放不下：按固定宽度排，用手指或表冠滚动
         wrap(9 * size);
-        maxScroll = Math.max(0, lines.size() * size * LINE - getHeight() * .62f);
+        maxScroll = Math.max(0, lines.size() * size * LINE - (lower() - upper()) + size * .5f);
     }
 
     private void wrap(float w) {
@@ -228,6 +272,7 @@ final class Screen extends View {
             case IDLE: idle(c); break;
             case RECV: flower(c); bold(c, "- Click to Receive -", 36 * unit(), Math.round(getHeight() * .755f)); break;
             case TEXT: text(c); break;
+            case WAIT: noise(c, 1); postInvalidateDelayed(STEP); break;
         }
     }
 
@@ -272,6 +317,36 @@ final class Screen extends View {
         c.drawBitmap(petals, 0, 0, null);
     }
 
+    /** 步骤画面的上下两头：上面一排方块，做完的实心、正在做的最亮、没做的空心；下面是两个按钮 */
+    private void frame(Canvas c) {
+        JSONObject t = Tasks.head(st);
+        if (t == null) return;
+        int n = t.optJSONArray("steps").length(), at = t.optInt("i"), q = 12 * unit(), gap = 6 * unit();
+        float w = getWidth(), x = Math.round((w - n * q - (n - 1) * gap) / 2), y = Math.round(w * .095f);
+        p.clearShadowLayer();
+        p.setAntiAlias(false);
+        for (int k = 0; k < n; k++, x += q + gap) {
+            p.setColor(k == at ? INK : DIM);
+            p.setStyle(k <= at ? Paint.Style.FILL : Paint.Style.STROKE);
+            p.setStrokeWidth(2 * unit());
+            if (k == at) p.setShadowLayer(w * .022f, 0, 0, GLOW); else p.clearShadowLayer();
+            c.drawRect(x, y, x + q, y + q, p);
+        }
+        button(c, "卡住", w * .34f, BODY);
+        button(c, "完成", w * .66f, INK);
+    }
+
+    private void button(Canvas c, String s, float x, int color) {
+        font(36 * unit());
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setColor(color);
+        glow();
+        float base = Math.round(getHeight() * .855f);
+        c.drawText(s, Math.round(x), base, p);
+        p.clearShadowLayer();
+        c.drawText(s, Math.round(x) + 3 * unit(), base, p);
+    }
+
     /** 屏幕底部的小点：亮 = 连着中转服务，空心 = 没连上 */
     private void link(Canvas c) {
         float w = getWidth();
@@ -304,12 +379,12 @@ final class Screen extends View {
         if (t < BODY0) noise(c, t < FULL ? 1 : 1 - (float) (t - FULL) / (BODY0 - FULL));
         if (t < FULL) { postInvalidateDelayed(STEP); return; }
 
-        float top = maxScroll > 0 ? w * .19f - scroll : (w - lines.size() * lh) / 2, wide = 0;
+        float top = maxScroll > 0 ? upper() + size * .25f - scroll : (upper() + lower() - lines.size() * lh) / 2, wide = 0;
         font(size);
         for (String l : lines) wide = Math.max(wide, p.measureText(l));
         float left = Math.round((w - wide) / 2);
         c.save();
-        if (maxScroll > 0) c.clipRect(0, w * .17f, w, w * .83f);
+        if (maxScroll > 0) c.clipRect(0, upper(), w, lower());
         int i = 0;
         for (String l : lines) {
             font(size);
@@ -340,6 +415,7 @@ final class Screen extends View {
             top += lh;
         }
         c.restore();
+        if (step != null) frame(c);
 
         postInvalidateDelayed(done ? 530 - (t - BODY1) % 530 : STEP);
     }
