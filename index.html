@@ -92,7 +92,7 @@ input{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;f
 </form></dialog>
 <script>
 'use strict';
-const RELAY='https://ntfy.riellen.top', $=i=>document.getElementById(i), enc=new TextEncoder(), dec=new TextDecoder();
+const RELAY='https://relay.riellen.top:8443', $=i=>document.getElementById(i), enc=new TextEncoder(), dec=new TextDecoder();
 const mem={get(k,d){try{return JSON.parse(localStorage.getItem('px.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('px.'+k,JSON.stringify(v))}catch{}}};
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches, FLOWER=document.querySelector('#nokey path').getAttribute('d');
 let secret=location.hash.slice(1), topic, key, es, helloT, waitT, cfgId='', online=false;
