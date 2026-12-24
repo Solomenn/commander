@@ -59,6 +59,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 dialog{margin:auto;width:min(460px,calc(100vw - 32px));border:3px solid var(--cyan);background:#02090C;box-shadow:0 0 18px #12B4DC80;color:var(--cyan);padding:20px}
 dialog::backdrop{background:#000b}
 #mem{display:block;width:100%;height:min(320px,45vh);resize:none;margin-bottom:12px;padding:10px 12px;font:inherit;line-height:1.6;color:var(--cyan);background:var(--lcd);border:1px solid var(--line);border-radius:0}
+#words{height:min(560px,65vh);overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;margin-bottom:12px;outline:0}#words h2{font-size:inherit;font-weight:400;color:var(--gold);margin:0 0 4px}
 #mem::placeholder{color:var(--dim);opacity:1}
 label{display:block;font-size:var(--fs);color:var(--dim);margin-bottom:12px}
 input{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;font:inherit;color:var(--cyan);background:var(--lcd);border:1px solid var(--line);border-radius:0}
@@ -76,6 +77,7 @@ input{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;f
   <i id="dot" role="img"></i><span class="gap"></span>
   <button class="ic" id="pause" aria-label="暂停" title="暂停"></button>
   <button class="ic" id="book" aria-label="记忆" title="记忆"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 4v16M12 9h4M12 13h4"/></svg></button>
+  <button class="ic" id="eye" aria-label="提示词" title="提示词"><svg viewBox="0 0 24 24"><path d="M4 5h16v11h-9l-4 4v-4H4zM8 9h8M8 12h5"/></svg></button>
   <button class="ic" id="copy" aria-label="复制配对链接" title="复制配对链接"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/></svg></button>
   <button class="ic" id="gear" aria-label="LLM 接口" title="LLM 接口"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><rect x="13" y="4" width="6" height="6"/><rect x="5" y="14" width="6" height="6"/></svg></button>
 </header>
@@ -95,6 +97,7 @@ input{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;f
   <p id="note" role="status"></p>
   <div class="row"><button type="button" id="shut">关闭</button><button type="submit" id="save">保存并接通</button></div>
 </form></dialog>
+<dialog id="seen"><div id="words" tabindex="0"></div><div class="row"><button type="button" id="seenShut">关闭</button></div></dialog>
 <dialog id="memo"><form method="dialog">
   <textarea id="mem" maxlength="6000" aria-label="记忆"></textarea>
   <div class="row"><button type="submit">记下</button></div>
@@ -276,6 +279,10 @@ $('dlg').querySelector('form').onsubmit=async e=>{e.preventDefault();const base=
   clearTimeout(cfgT);cfgT=setTimeout(()=>{$('note').className='err';$('note').textContent='终端无回应'},60000);
   try{await send({t:'cfg',id:cfgId,base,model,key:k})}catch(e){clearTimeout(cfgT);$('note').className='err';$('note').textContent=e instanceof TypeError?'连不上中转站':e.message}};
 $('gear').onclick=openCfg;
+// 看提示词：手表和试用页发给 LLM 的就是这三份文件
+$('eye').onclick=async()=>{const w=$('words');w.textContent='';$('seen').showModal();w.focus();
+  try{for(const [n,t] of [['rule','每次都带'],['plan','纺织'],['split','解读']]){const r=await fetch(`watch/assets/${n}.txt`,{cache:'no-cache'});if(!r.ok)throw 0;const x=(await r.text()).trim();w.append(el('h2','',t),x+'\n\n')}}catch{w.textContent='读不到提示词'}};
+$('seenShut').onclick=()=>$('seen').close();
 async function sendMem(x){const c=[...x],g=newId(),n=Math.max(1,Math.ceil(c.length/600));for(let k=0;k<n;k++)await send({t:'mem',id:newId(),g,k,n,x:c.slice(k*600,k*600+600).join('')})} // 分成每份 600 字，中转站一条消息有上限
 $('book').onclick=()=>{$('mem').value=memory;$('memo').showModal();$('mem').focus()};
 $('memo').onclose=async()=>{const x=$('mem').value.trim();if(x==memory)return; // 怎么关上都算记下，按 Esc 也不丢
