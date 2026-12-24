@@ -34,7 +34,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 #txt{color:#7DF0F5;font-size:24px;line-height:1.5;overflow-wrap:anywhere;width:100%;text-indent:1em;margin:auto 0}
 #txt i{font-style:normal;animation:k 1.06s steps(1) infinite}@keyframes k{50%{opacity:0}}
 #view svg{width:108px;fill:var(--cyan);filter:drop-shadow(0 0 8px #12B4DC)}
-#idle{font-size:24px;text-align:center}
+#idle{font-size:24px;text-align:center}#clear{font-size:48px;letter-spacing:2px;-webkit-text-stroke:1px}
 .acts{display:flex;border-top:2px solid var(--line)}
 .acts button{flex:1;min-height:56px;font-size:24px;color:#7DF0F5}
 .acts button+button{border-left:2px solid var(--line);color:var(--cyan)}
@@ -71,10 +71,10 @@ input{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;f
   <button class="ic" id="copy" aria-label="复制配对链接，拿到另一台设备打开" title="复制配对链接，拿到另一台设备打开"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/></svg></button>
   <button class="ic" id="gear" aria-label="LLM 接口设置" title="LLM 接口设置"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><rect x="13" y="4" width="6" height="6"/><rect x="5" y="14" width="6" height="6"/></svg></button>
 </header>
-<section id="term" class="lcd"><div id="view" aria-live="polite"></div><div class="acts" id="stepActs" hidden><button id="bStuck">卡住</button><button id="bDone">完成</button></div></section>
+<section id="term" class="lcd"><div id="view" aria-live="polite"></div><div class="acts" id="stepActs" hidden><button id="bStuck">解读</button><button id="bDone">履行</button></div></section>
 <div id="box">
-  <textarea id="in" maxlength="600" aria-label="在拖什么，写下来"></textarea>
-  <div class="acts"><button id="bSay">原样下达</button><button id="bPlan">拆成小步</button></div>
+  <textarea id="in" maxlength="600" aria-label="要做的事"></textarea>
+  <div class="acts"><button id="bSay">直接传令</button><button id="bPlan">织成指令</button></div>
 </div>
 <ul id="list"></ul>
 </main>
@@ -111,6 +111,7 @@ const cur=()=>paused||!tasks[0]?null:tasks[0].steps[tasks[0].i];
 
 // ---- 终端 ----
 const JUNK='!#$%&*+/<=>?@[]^{|}~0123456789ABCDEFGHKMNPRSTVXYZ', junk=()=>JUNK[Math.random()*JUNK.length|0];
+let doneHere=''; // 在这个网页上点了履行的那一步
 let run=0; // 每换一次画面加一，旧的动画自己停下
 function noise(){const me=++run,p=el('p');p.id='txt';$('view').replaceChildren(p);
   const f=()=>{if(me!=run)return;p.textContent=Array.from({length:60},junk).join('');still||setTimeout(f,60)};f()}
@@ -119,13 +120,15 @@ function decode(p,text){const me=run,i=el('i','','_'),n=document.createTextNode(
   const ch=[...text],lock=ch.map(()=>250+Math.random()*1300),t0=performance.now();
   const f=()=>{if(me!=run)return;const t=performance.now()-t0;n.data=ch.map((c,k)=>t>lock[k]||c==' '?c:junk()).join('');if(t<1600)setTimeout(f,45);else n.data=text};f()}
 function bar(t){return t.steps.map((_,k)=>el('div','b'+(k<t.i?' d':k==t.i?' n':'')))}
-function term(){
+let clearing=0; // 显示 _CLEAR._ 到什么时候
+function clear(){clearing=Date.now()+900;shown='clear';run++;const p=el('p','','_CLEAR._');p.id='clear';$('view').replaceChildren(p);$('stepActs').hidden=true;setTimeout(draw,920)}
+function term(){if(Date.now()<clearing)return;
   const c=cur();$('stepActs').hidden=!c||!!wait;
   if(wait){if(shown!='wait'){shown='wait';noise()}return}
   if(c){if(shown==c.s)return;shown=c.s;run++;
     const b=el('div'),p=el('p');b.id='bar';b.append(...bar(tasks[0]));b.setAttribute('aria-label',`第 ${tasks[0].i+1} 步，共 ${tasks[0].steps.length} 步`);p.id='txt';
     $('view').replaceChildren(b,p);decode(p,`致... ${tasks[0].who}，${c.x}`);return}
-  const k=paused?'已暂停':'在拖什么？写下来';if(shown==k)return;shown=k;run++;
+  const k=paused?'已暂停':'静候指令';if(shown==k)return;shown=k;run++;
   const v=el('div');v.innerHTML=`<svg viewBox="0 0 27 24" aria-hidden="true"><path d="${FLOWER}"/></svg>`;const p=el('p','',`- ${k} -`);p.id='idle';$('view').replaceChildren(v,p)}
 
 const ICON={up:'<svg viewBox="0 0 24 24"><path d="M12 20V5M5 12l7-7 7 7"/></svg>',del:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -149,7 +152,7 @@ async function plan(){const x=$('in').value.trim();if(!x){$('in').focus();return
 async function issue(){const x=$('in').value.trim();if(!x){$('in').focus();return}
   const id=await act({t:'say',x});if(id){sayId=id;$('in').value='';tell('等手表')}}
 $('bPlan').onclick=plan;$('bSay').onclick=issue;
-$('bDone').onclick=()=>{const c=cur();if(c)act({t:'done',s:c.s},20000)};
+$('bDone').onclick=()=>{const c=cur();if(!c||wait)return;doneHere=c.s;act({t:'done',s:c.s},20000);clear()};
 $('bStuck').onclick=()=>{const c=cur();if(c)act({t:'stuck',s:c.s},100000)};
 $('pause').onclick=()=>act({t:'pause',v:!paused});
 $('in').onkeydown=e=>{if(e.key=='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();e.shiftKey?issue():plan()}};
@@ -164,7 +167,9 @@ function listen(){es&&es.close();es=new EventSource(`${RELAY}/${topic}/sse?since
     if(Date.now()/1000-v.time<60){clearTimeout(helloT);if(!online)tell('');setOn(true)}
     if(m.t=='on'){mem.set('llm',m.m||'');return}
     if(m.t=='tasks'){if(m.rev<rev)return;const p=parts.rev==m.rev?parts:(parts={rev:m.rev,a:[]});p.a[m.k]=m.a;
-      if(p.a.filter(Boolean).length==m.n){tasks=p.a.flat();rev=m.rev;paused=m.pause;wait='';draw()}return}
+      if(p.a.filter(Boolean).length==m.n){const o=tasks[0],c=cur();tasks=p.a.flat();rev=m.rev;paused=m.pause;wait='';
+        const n=c&&tasks.find(t=>t.id==o.id); // 别处点了履行：这一步往后走了，或者最后一步做完、任务没了
+        if(c&&c.s!=doneHere&&(n?n.i>o.i:o.i==o.steps.length-1))clear();draw()}return}
     if(m.t!='st')return;
     if(m.id==cfgId){$('note').className=m.s=='err'?'err':'';$('note').textContent=m.s=='err'?m.x:'通了，正在用 '+m.x;if(m.s=='ok')mem.set('llm',m.x);return}
     if(m.s=='err'){if(m.id==wait||!m.id){wait='';tell(m.x);draw()}}

@@ -20,7 +20,7 @@ import java.util.concurrent.Executors;
 /** 一直连着中转服务，收 iPhone / Mac 发来的消息，再把结果发回去。 */
 public final class Link extends Service {
     static volatile boolean online;
-    static volatile boolean splitting;                        // 正在让 LLM 把卡住的一步拆小
+    static volatile boolean splitting;                        // 正在让 LLM 把点了“解读”的一步拆小
     static volatile Runnable changed = () -> { };
 
     private final ExecutorService out = Executors.newSingleThreadExecutor();

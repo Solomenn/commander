@@ -17,11 +17,12 @@ import java.util.function.Consumer;
  *   PAIR   没配对：二维码
  *   IDLE   待机：像素花
  *   RECV   指令到了还没看：像素花 + "- Click to Receive -"，点一下开始破译
- *   TEXT   一条指令，或正在做的一步（下方有“卡住”“完成”，上方一排方块是第几步）：满屏乱码 → 正文逐字定住，末尾光标闪烁
- *   WAIT   点了“卡住”，等 LLM 把这一步拆小：一直乱码
+ *   TEXT   一条指令，或正在做的一步（下方有“解读”“履行”，上方一排方块是第几步）：满屏乱码 → 正文逐字定住，末尾光标闪烁
+ *   WAIT   点了“解读”，等 LLM 把这一步拆小：一直乱码
+ *   CLEAR  点了“履行”：显示 _CLEAR._，不到一秒后破译下一步
  */
 final class Screen extends View {
-    private static final int PAIR = 0, IDLE = 1, RECV = 2, TEXT = 3, WAIT = 4;
+    private static final int PAIR = 0, IDLE = 1, RECV = 2, TEXT = 3, WAIT = 4, CLEAR = 5;
     private static final int INK = 0xFFD6FFFF, BODY = 0xFF7DF0F5, GLOW = 0xFF12B4DC, DIM = 0xFF3E8C9C;
     private static final String JUNK = "!#$%&*+/<=>?@[]^{|}~0123456789ABCDEFGHKMNPRSTVXYZ";
     private static final float BOTTOM = .74f;                 // 显示步骤时，从屏高的这个比例往下是两个按钮
@@ -109,6 +110,7 @@ final class Screen extends View {
 
     /** 按现在保存的东西决定显示哪种画面；正在看的普通指令不打断。 */
     void refresh() {
+        if (mode == CLEAR) return;
         JSONObject now = Tasks.step(st);
         if (mode == WAIT) {
             if (Link.splitting) { invalidate(); return; }
@@ -156,14 +158,16 @@ final class Screen extends View {
                 if (step == null) { mode = IDLE; if (Tasks.step(st) != null) open(); else refresh(); return; }
                 if (y < getHeight() * BOTTOM) return;
                 ((Main) getContext()).quiet();
-                if (x < getWidth() / 2f) {                    // 卡住
+                if (x < getWidth() / 2f) {                    // 解读：把这一步拆小
                     Link.act(getContext(), "stuck", step.optString("s"));
                     mode = WAIT;
                     invalidate();
-                } else {                                      // 完成
+                } else {                                      // 履行：这一步做完了
                     Tasks.done(st, step.optString("s"));
                     Link.act(getContext(), "sync", "");
-                    open();
+                    mode = CLEAR;
+                    invalidate();
+                    postDelayed(() -> { if (mode == CLEAR) open(); }, 900);
                 }
                 break;
             case IDLE:
@@ -273,6 +277,7 @@ final class Screen extends View {
             case RECV: flower(c); bold(c, "- Click to Receive -", 36 * unit(), Math.round(getHeight() * .755f)); break;
             case TEXT: text(c); break;
             case WAIT: noise(c, 1); postInvalidateDelayed(STEP); break;
+            case CLEAR: bold(c, "_CLEAR._", 60 * unit(), Math.round(getHeight() * .54f)); break;
         }
     }
 
@@ -332,8 +337,8 @@ final class Screen extends View {
             if (k == at) p.setShadowLayer(w * .022f, 0, 0, GLOW); else p.clearShadowLayer();
             c.drawRect(x, y, x + q, y + q, p);
         }
-        button(c, "卡住", w * .34f, BODY);
-        button(c, "完成", w * .66f, INK);
+        button(c, "解读", w * .34f, BODY);
+        button(c, "履行", w * .66f, INK);
     }
 
     private void button(Canvas c, String s, float x, int color) {
@@ -343,8 +348,6 @@ final class Screen extends View {
         glow();
         float base = Math.round(getHeight() * .855f);
         c.drawText(s, Math.round(x), base, p);
-        p.clearShadowLayer();
-        c.drawText(s, Math.round(x) + 3 * unit(), base, p);
     }
 
     /** 屏幕底部的小点：亮 = 连着中转服务，空心 = 没连上 */
