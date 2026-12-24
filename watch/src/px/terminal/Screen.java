@@ -435,8 +435,8 @@ final class Screen extends View {
     private void frame(Canvas c) {
         JSONObject t = Tasks.head(st);
         if (t == null) return;
-        int[] g = Tasks.progress(t);
-        int n = g[1], at = g[2], q = 12 * unit(), gap = 6 * unit();
+        int[] g = Tasks.marks(t);
+        int n = g.length, q = 12 * unit(), gap = 6 * unit();
         float w = getWidth();
         float x = Math.round((w - n * q - (n - 1) * gap) / 2), y = Math.round(w * .095f);
         p.clearShadowLayer();
@@ -445,12 +445,12 @@ final class Screen extends View {
             font(24 * unit());
             p.setTextAlign(Paint.Align.CENTER);
             p.setColor(BODY);
-            c.drawText(g[0] + 1 + "/" + n, w / 2, y + q * 1.5f, p);
+            c.drawText(Tasks.count(g) + 1 + "/" + n, w / 2, y + q * 1.5f, p);
         } else for (int k = 0; k < n; k++, x += q + gap) {
-            p.setColor(k == at ? INK : DIM);
-            p.setStyle(k <= at ? Paint.Style.FILL : Paint.Style.STROKE);
+            p.setColor(g[k] == 2 ? INK : DIM);
+            p.setStyle(g[k] > 0 ? Paint.Style.FILL : Paint.Style.STROKE);
             p.setStrokeWidth(2 * unit());
-            if (k == at) p.setShadowLayer(w * .022f, 0, 0, GLOW); else p.clearShadowLayer();
+            if (g[k] == 2) p.setShadowLayer(w * .022f, 0, 0, GLOW); else p.clearShadowLayer();
             c.drawRect(x, y, x + q, y + q, p);
         }
         if (unlocked) { button(c, "解读", w * .32f, BODY); button(c, "已执行", w * .66f, INK); }

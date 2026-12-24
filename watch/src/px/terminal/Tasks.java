@@ -10,14 +10,23 @@ import java.util.UUID;
 /**
  * 任务表，存在手表上，iPhone 和 Mac 显示的是它的副本。
  * 排第一的任务是正在做的；每个任务是 {id, title, who, steps:[{s, x, m}], i}：
- *   s 步骤编号，x 正文，m 大约几分钟，i 正在做第几步（从 0 数）。
+ *   s 步骤编号，x 正文，m 大约几分钟，d 做完了，i 正在做第几步（从 0 数）。步骤的先后从不变动，先做后面的一步时只是 i 指过去。
  *   点“解读”拆出来的小步还带着 p、px：原来那一步的编号和正文。算进度时，同一个 p 的几小步合起来算 1 步。
  */
 final class Tasks {
     private static final int MAX_NUDGE = 3;                   // 同一步最多提醒几次
 
     static JSONArray all(Store st) {
-        try { return new JSONArray(st.p.getString("tasks", "[]")); } catch (Exception e) { return new JSONArray(); }
+        try {
+            JSONArray a = new JSONArray(st.p.getString("tasks", "[]"));
+            for (int k = 0; k < a.length(); k++) {            // 旧版存的任务没有 d：i 前面的都算做完
+                JSONObject t = a.getJSONObject(k);
+                if (t.has("v")) continue;
+                for (int j = 0; j < t.optInt("i"); j++) t.getJSONArray("steps").getJSONObject(j).put("d", true);
+                t.put("v", 2);
+            }
+            return a;
+        } catch (Exception e) { return new JSONArray(); }
     }
 
     static boolean paused(Store st) { return st.p.getBoolean("paused", false); }
@@ -60,10 +69,20 @@ final class Tasks {
         JSONArray a = all(st);
         for (int k = 0; k < raw.length() && k < 5; k++) {
             JSONObject o = raw.getJSONObject(k);
+            if (o.has("same")) {                              // 任务表里已经有的事：不重复建，提到最前面
+                for (int j = 0; j < a.length(); j++) if (a.getJSONObject(j).optString("title").equals(o.optString("same").trim())) {
+                    JSONObject hit = (JSONObject) a.remove(j);
+                    JSONArray b = new JSONArray().put(hit);
+                    for (int n = 0; n < a.length(); n++) b.put(a.get(n));
+                    a = b;
+                    break;
+                }
+                continue;
+            }
             JSONArray steps = clean(o.getJSONArray("steps"), 100);
             if (steps.length() == 0) continue;
             a.put(new JSONObject().put("id", id()).put("title", cut(o.optString("title", "未命名"), 24))
-                .put("who", cut(o.optString("who", "受令者"), 10)).put("steps", steps).put("i", 0));
+                .put("who", cut(o.optString("who", "受令者"), 10)).put("steps", steps).put("i", 0).put("v", 2));
         }
         save(st, a);
     }
@@ -74,11 +93,61 @@ final class Tasks {
             JSONArray a = all(st);
             JSONObject t = a.optJSONObject(0), now = stepOf(t);
             if (now == null || !now.optString("s").equals(s)) return false;
-            if (t.optInt("i") + 1 < t.getJSONArray("steps").length()) t.put("i", t.optInt("i") + 1);
-            else { a.remove(0); st.push("", "致... " + t.optString("who") + "，“" + t.optString("title") + "”已执行。此乃指令之意。"); st.log("已执行：" + t.optString("title")); }
+            String was = t.toString();
+            now.put("d", true);
+            int next = next(t);
+            if (next >= 0) t.put("i", next);
+            else { a.remove(0); gone(st, was, 0); st.push("", "致... " + t.optString("who") + "，“" + t.optString("title") + "”已执行。此乃指令之意。"); st.log("已执行：" + t.optString("title")); }
             save(st, a);
             return true;
         } catch (Exception e) { return false; }
+    }
+
+    /** 做完一步后做哪一步：先做完同一步拆出来的其他小步，再从头找第一个没做的；都做完了是 -1 */
+    private static int next(JSONObject t) {
+        JSONArray s = t.optJSONArray("steps");
+        String g = group(s.optJSONObject(t.optInt("i")));
+        for (int k = 0; k < s.length(); k++) if (!s.optJSONObject(k).optBoolean("d") && group(s.optJSONObject(k)).equals(g)) return k;
+        for (int k = 0; k < s.length(); k++) if (!s.optJSONObject(k).optBoolean("d")) return k;
+        return -1;
+    }
+
+    /** 记住刚做完或刚废止的任务，撤回时放回原来的位置 */
+    private static void gone(Store st, String task, int at) { st.p.edit().putString("gone", task).putInt("goneAt", at).apply(); }
+
+    /** 撤回：把刚做完或刚废止的任务放回去，自动记的那一行经过也去掉 */
+    static synchronized void undo(Store st, String id) throws Exception {
+        String g = st.p.getString("gone", "");
+        if (g.isEmpty()) return;
+        JSONObject t = new JSONObject(g);
+        if (!t.optString("id").equals(id)) return;
+        JSONArray a = all(st), b = new JSONArray();
+        int at = Math.min(st.p.getInt("goneAt", 0), a.length());
+        for (int k = 0; k <= a.length(); k++) { if (k == at) b.put(t); if (k < a.length()) b.put(a.get(k)); }
+        st.p.edit().remove("gone").apply();
+        st.unlog(t.optString("title"));
+        save(st, b);
+    }
+
+    /** 不要解读拆出来的几小步了，并回原来的一步。p 是原来那一步的编号 */
+    static synchronized void join(Store st, String id, String p) throws Exception {
+        JSONArray a = all(st);
+        for (int k = 0; k < a.length(); k++) {
+            JSONObject t = a.getJSONObject(k), one = null;
+            if (!t.optString("id").equals(id)) continue;
+            JSONArray old = t.getJSONArray("steps"), steps = new JSONArray();
+            for (int j = 0; j < old.length(); j++) {
+                JSONObject x = old.getJSONObject(j);
+                if (!x.optString("p").equals(p)) { steps.put(x); continue; }
+                if (one == null) { steps.put(one = new JSONObject().put("s", p).put("x", x.optString("px")).put("m", 0)); t.put("i", steps.length() - 1); }
+                one.put("m", one.optInt("m") + x.optInt("m"));
+            }
+            if (one == null) return;
+            t.put("steps", steps);
+            save(st, a);
+            first(st, id);
+            return;
+        }
     }
 
     /** 用更小的几步换掉编号是 s 的这一步 */
@@ -98,45 +167,65 @@ final class Tasks {
     }
 
     /** 把这个任务挪到第一个 */
-    static synchronized void first(Store st, String id) { move(st, id, true); }
+    static synchronized void first(Store st, String id) { st.p.edit().putBoolean("paused", false).apply(); move(st, id, true); }
     static synchronized void remove(Store st, String id) {
         JSONArray a = all(st);
         for (int k = 0; k < a.length(); k++) {
             JSONObject t = a.optJSONObject(k);
-            if (t.optString("id").equals(id) && t.optInt("i") > 0) { int[] g = progress(t); st.log("停下：" + t.optString("title") + "，做完 " + g[0] + "/" + g[1]); }
+            if (!t.optString("id").equals(id)) continue;
+            gone(st, t.toString(), k);
+            int[] g = marks(t);
+            if (count(g) > 0) st.log("停下：" + t.optString("title") + "，做完 " + count(g) + "/" + g.length);
         }
         move(st, id, false);
     }
 
-    /** 改做编号是 s 的那一步，任务也挪到第一个：没做的提到现在来做，其余往后顺延；做过的变回没做，用来退回点错的已执行 */
+    /** 改做编号是 s 的那一步，任务也挪到第一个。这一步做过的话变回没做，用来退回点错的已执行 */
     static synchronized void go(Store st, String id, String s) throws Exception {
         JSONArray a = all(st);
         for (int k = 0; k < a.length(); k++) {
             JSONObject t = a.getJSONObject(k);
             if (!t.optString("id").equals(id)) continue;
-            java.util.ArrayList<Object> l = new java.util.ArrayList<>();
-            JSONArray old = t.getJSONArray("steps");
-            int i = t.optInt("i"), at = -1;
-            for (int j = 0; j < old.length(); j++) { l.add(old.get(j)); if (old.getJSONObject(j).optString("s").equals(s)) at = j; }
-            if (at < 0) return;
-            if (at < i) i--;
-            l.add(i, l.remove(at));
-            t.put("steps", new JSONArray(l)).put("i", i);
+            JSONArray l = t.getJSONArray("steps");
+            for (int j = 0; j < l.length(); j++) if (l.getJSONObject(j).optString("s").equals(s)) { l.getJSONObject(j).remove("d"); t.put("i", j); }
             save(st, a);
-            move(st, id, true);
+            first(st, id);
             return;
         }
     }
 
     private static String group(JSONObject x) { return x.optString("p", x.optString("s")); }
 
-    /** {做完几步, 一共几步, 正在做的是第几个（从 0 数）}；拆出来的几小步合起来算 1 步 */
-    static int[] progress(JSONObject t) {
+    /** 每一步的样子：0 没做，1 做完，2 正在做；拆出来的几小步合起来算 1 步 */
+    static int[] marks(JSONObject t) {
         JSONArray s = t.optJSONArray("steps");
-        int i = t.optInt("i");
-        java.util.LinkedHashSet<String> g = new java.util.LinkedHashSet<>(), left = new java.util.LinkedHashSet<>();
-        for (int k = 0; k < s.length(); k++) { g.add(group(s.optJSONObject(k))); if (k >= i) left.add(group(s.optJSONObject(k))); }
-        return new int[]{g.size() - left.size(), g.size(), i < s.length() ? new ArrayList<>(g).indexOf(group(s.optJSONObject(i))) : 0};
+        java.util.LinkedHashMap<String, Integer> g = new java.util.LinkedHashMap<>();
+        for (int k = 0; k < s.length(); k++) {
+            JSONObject x = s.optJSONObject(k);
+            int v = k == t.optInt("i") ? 2 : x.optBoolean("d") ? 1 : 0, was = g.getOrDefault(group(x), v);
+            g.put(group(x), v == 2 || was == 2 ? 2 : Math.min(v, was));
+        }
+        int[] r = new int[g.size()];
+        int n = 0;
+        for (int v : g.values()) r[n++] = v;
+        return r;
+    }
+
+    /** 做完了几步 */
+    static int count(int[] marks) { int n = 0; for (int v : marks) if (v == 1) n++; return n; }
+
+    /** 把这个任务排到第 to 个（从 0 数）。最前面因此换了任务就返回 true，暂停也随之结束 */
+    static synchronized boolean place(Store st, String id, int to) {
+        JSONArray a = all(st);
+        List<Object> l = new ArrayList<>();
+        Object hit = null;
+        for (int k = 0; k < a.length(); k++) { if (a.optJSONObject(k).optString("id").equals(id)) hit = a.opt(k); else l.add(a.opt(k)); }
+        if (hit == null) return false;
+        l.add(Math.max(0, Math.min(to, l.size())), hit);
+        boolean head = l.get(0) != a.opt(0);
+        if (head) st.p.edit().putBoolean("paused", false).apply();
+        save(st, new JSONArray(l));
+        return head;
     }
 
     private static void move(Store st, String id, boolean keep) {

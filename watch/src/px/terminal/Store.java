@@ -121,6 +121,17 @@ final class Store {
         setMem(b.toString());
     }
 
+    /** 撤回时去掉最后一行经过，前提是它说的就是这个任务 */
+    synchronized void unlog(String title) {
+        String m = mem(), l = m.substring(m.lastIndexOf('\n') + 1);
+        if (isLog(l) && l.contains(title)) setMem(m.substring(0, m.length() - l.length()));
+        try {                                                 // “已执行。此乃指令之意”还没看的话，也不用看了
+            JSONArray a = new JSONArray(p.getString("queue", "[]")), b = new JSONArray();
+            for (int k = 0; k < a.length(); k++) if (!a.getJSONObject(k).optString("id").isEmpty()) b.put(a.get(k));
+            p.edit().putString("queue", b.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
     private static boolean isLog(String l) { return l.matches("\\[\\d\\d-\\d\\d\\] .*"); }
 
     synchronized void pop() {

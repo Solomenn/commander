@@ -32,6 +32,7 @@ public final class Link extends Service {
     private volatile long lastLine;
     private volatile HttpURLConnection conn;
     private PowerManager.WakeLock cpu;
+    private final java.util.Set<String> dropped = java.util.concurrent.ConcurrentHashMap.newKeySet();   // iPhone 或 Mac 上点了不拆、不等的消息编号
     private String memId = "";                                // 正在收哪一次改好的记忆
     private final java.util.TreeMap<Integer, String> memIn = new java.util.TreeMap<>();   // 已经收到的几份，按先后排
 
@@ -124,7 +125,9 @@ public final class Link extends Service {
             try {
                 JSONObject now = Tasks.step(st);
                 if (now == null || !now.optString("s").equals(s)) { sync(); return; }
-                Tasks.replace(st, s, Llm.split(st, Tasks.head(st), now.optString("x")));
+                JSONArray small = Llm.split(st, Tasks.head(st), now.optString("x"));
+                if (dropped.contains(id)) return;
+                Tasks.replace(st, s, small);
                 splitting = false;
                 sync();
                 if (!id.isEmpty()) announce();
@@ -193,10 +196,17 @@ public final class Link extends Service {
                     if (m.optInt("mrev", -1) != st.p.getInt("mrev", 0)) sendMem();
                     break;
                 case "say": if (!x.trim().isEmpty()) { st.push(id, x.trim()); state(id, "got", ""); announce(); } break;
+                case "drop": dropped.add(x); break;                   // 不拆了：LLM 还在想的话，想出来的也不要
+                case "move":                                           // 网页上拖动排序；最前面换了任务才震动
+                    if (Tasks.place(st, x, m.optInt("to"))) { sync(id); announce(); } else sync(id);
+                    break;
+                case "undo": Tasks.undo(st, x); sync(id); announce(); break;
+                case "join": Tasks.join(st, x, m.optString("s")); sync(id); announce(); break;
                 case "plan": state(id, "got", ""); cpu.acquire(200000); llm.execute(() -> {
                     try {
-                        boolean free = Tasks.head(st) == null;
+                        JSONObject was = Tasks.head(st);
                         JSONObject o = Llm.plan(st, x);
+                        if (dropped.contains(id)) return;
                         JSONArray got = o.optJSONArray("tasks");
                         if (got == null || got.length() == 0) { state(id, "ask", o.getString("ask").trim()); return; }
                         JSONArray keep = o.optJSONArray("remember");
@@ -204,7 +214,8 @@ public final class Link extends Service {
                         Tasks.add(st, got);
                         state(id, "ok", "");
                         sync();
-                        if (free) announce();                          // 手上有任务时不打断，新任务排在后面
+                        JSONObject is = Tasks.head(st);
+                        if (is != null && (was == null || !was.optString("id").equals(is.optString("id")))) announce();                          // 手上有任务时不打断，新任务排在后面
                     } catch (Exception e) { state(id, "err", why(e)); }
                 }); break;
                 case "done":

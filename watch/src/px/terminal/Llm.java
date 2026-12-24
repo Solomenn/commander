@@ -25,7 +25,13 @@ final class Llm {
     static JSONObject plan(Store st, String what) throws Exception {
         String now = new SimpleDateFormat("M月d日 EEEE HH:mm", Locale.CHINA).format(new Date());
         boolean asked = what.contains("\n问：");                  // 已经问过一次，这次一定要拆
-        return json(st.p, prompt(st, "plan"), memory(st) + "现在是" + now + "。他写的话：\n" + what
+        StringBuilder have = new StringBuilder();
+        JSONArray a = Tasks.all(st);
+        for (int k = 0; k < a.length(); k++) {
+            int[] g = Tasks.marks(a.getJSONObject(k));
+            have.append(a.getJSONObject(k).optString("title")).append("，做完 ").append(Tasks.count(g)).append('/').append(g.length).append('\n');
+        }
+        return json(st.p, prompt(st, "plan"), memory(st) + "任务表里已经有的：\n" + (have.length() == 0 ? "（空）\n" : have) + "\n现在是" + now + "。他写的话：\n" + what
             + (asked ? "\n\n你已经问过了，“答：”后面是他的回答。不要再问，按已有的信息拆。" : ""), "tasks", !asked, "high");
     }
 
@@ -34,7 +40,7 @@ final class Llm {
         JSONArray s = task.getJSONArray("steps");
         int i = task.optInt("i");
         for (int k = Math.max(0, i - 3); k < Math.min(s.length(), i + 4); k++) all.append(k + 1).append(". ")
-            .append(s.getJSONObject(k).optString("x")).append(k < i ? "（已做完）" : "").append('\n');
+            .append(s.getJSONObject(k).optString("x")).append(s.getJSONObject(k).optBoolean("d") ? "（已做完）" : "").append('\n');
         String of = s.getJSONObject(i).optString("px");            // 这一步本身就是拆出来的：说明它原来属于哪一步
         return json(st.p, prompt(st, "split"), memory(st) + "任务：" + task.optString("title") + "，共 " + s.length() + " 步\n前后几步：\n" + all
             + (of.isEmpty() ? "" : "这一步是从“" + of + "”里拆出来的，还是太难。\n") + "他做不动的是这一步：" + step,
