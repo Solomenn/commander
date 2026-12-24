@@ -40,8 +40,6 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .acts button{flex:1;min-height:56px;font-size:24px;color:#7DF0F5}
 .acts button+button{border-left:2px solid var(--line);color:var(--cyan)}
 .acts button:active{background-color:#0A2A33}
-#stepActs button{touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:linear-gradient(#1C7F95,#1C7F95) no-repeat 0 0/0 100%}
-#stepActs .hold{background-size:100% 100%;transition:background-size .7s linear}
 #box{border:2px solid #3E8C9C;background:var(--lcd)}
 #box:focus-within{border-color:var(--cyan)}
 #in{display:block;width:100%;height:84px;resize:none;border:0;outline:0;background:none;color:var(--cyan);caret-color:var(--gold);font:inherit;font-size:24px;line-height:1.5;text-shadow:var(--glow);padding:10px 14px 4px}
@@ -55,9 +53,9 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 #list .t{display:flex;width:100%;gap:12px;align-items:center;min-height:52px;text-align:left}
 #list .t span{flex:1;min-width:0;overflow-wrap:anywhere}
 #list .t div{display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:45%;gap:3px}#list .t .b{width:8px;height:8px;border-width:1px}
-#list ol{position:relative;list-style:none;padding:0 0 8px;max-height:44vh;overflow:auto;overscroll-behavior:contain}#list ol button{display:block;width:100%;min-height:40px;padding:4px 0 4px 14px;text-align:left;color:var(--dim)}#list ol button:hover{color:var(--cyan)}#list ol .s button{padding-left:34px}#list ol .g{padding:4px 0 4px 14px;color:var(--dim)}
+#list ol{position:relative;list-style:none;padding:0 0 8px;max-height:44vh;overflow:auto;overscroll-behavior:contain}#list ol button{display:block;width:100%;min-height:40px;padding:4px 0 4px 14px;text-align:left;color:var(--dim)}#list ol button:hover{color:var(--cyan)}#list ol .s button{padding-left:34px}
 #list ol .d button{opacity:.7;text-decoration:line-through}#list ol .n button{color:var(--cyan)}
-#list .o{display:flex;justify-content:flex-end}#list .sure{min-height:44px;padding:0 12px;color:var(--red)}
+#list .o{display:flex;justify-content:flex-end}#undo{position:absolute;right:0;top:0;min-height:44px;margin-top:-10px;padding:0 4px;color:var(--gold)}
 dialog{margin:auto;width:min(460px,calc(100vw - 32px));border:3px solid var(--cyan);background:#02090C;box-shadow:0 0 18px #12B4DC80;color:var(--cyan);padding:20px}
 dialog::backdrop{background:#000b}
 #mem{display:block;width:100%;height:min(320px,45vh);resize:none;margin-bottom:12px;padding:10px 12px;font:inherit;line-height:1.6;color:var(--cyan);background:var(--lcd);border:1px solid var(--line);border-radius:0}
@@ -81,8 +79,8 @@ input{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;f
   <button class="ic" id="copy" aria-label="复制配对链接" title="复制配对链接"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/></svg></button>
   <button class="ic" id="gear" aria-label="LLM 接口" title="LLM 接口"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><rect x="13" y="4" width="6" height="6"/><rect x="5" y="14" width="6" height="6"/></svg></button>
 </header>
-<section id="term" class="lcd"><div id="view" aria-live="polite"></div><div class="acts" id="stepActs" hidden><button id="bStuck">解读</button><button id="bDone">已执行</button><button id="bGo" hidden>睁开双目</button></div></section>
-<p id="say" role="status"></p>
+<section id="term" class="lcd"><div id="view" aria-live="polite"></div><div class="acts" id="stepActs" hidden><button id="bStuck">解读</button><button id="bDone">已执行</button><button id="bStop" hidden>作罢</button><button id="bGo" hidden>睁开双目</button></div></section>
+<div style="position:relative"><p id="say" role="status"></p><button id="undo" hidden>撤回</button></div>
 <div id="box">
   <textarea id="in" maxlength="600" placeholder="_" aria-label="要做的事"></textarea>
   <div class="acts"><button id="bSay">传令</button><button id="bPlan">纺织</button></div>
@@ -99,7 +97,7 @@ input{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;f
 </form></dialog>
 <dialog id="memo"><form method="dialog">
   <textarea id="mem" maxlength="6000" aria-label="记忆"></textarea>
-  <div class="row"><button type="button" id="memShut">关闭</button><button type="submit">记下</button></div>
+  <div class="row"><button type="submit">记下</button></div>
 </form></dialog>
 <script>
 'use strict';
@@ -140,33 +138,38 @@ function decode(p,text){const me=run,i=el('i','','_'),n=document.createTextNode(
   const ch=[...text],lock=ch.map(()=>250+Math.random()*1300),t0=performance.now();
   const f=()=>{if(me!=run)return;const t=performance.now()-t0;n.data=ch.map((c,k)=>t>lock[k]||c==' '?c:junk()).join('');if(t<1600)setTimeout(f,45);else n.data=text};f()}
 const grp=x=>x.p||x.s; // 点“解读”拆出来的几小步，和原来那一步合起来算 1 步
-function prog(t){const g=[...new Set(t.steps.map(grp))],left=new Set(t.steps.slice(t.i).map(grp)),now=grp(t.steps[t.i]);return {n:g.length,done:g.length-left.size,st:g.map(x=>x==now?' n':left.has(x)?'':' d')}}
+function prog(t){const g=new Map();t.steps.forEach((x,k)=>{const v=k==t.i?' n':x.d?' d':'',w=g.get(grp(x))??v;g.set(grp(x),v==' n'||w==' n'?' n':v&&w)});const st=[...g.values()];return {n:st.length,done:st.filter(c=>c==' d').length,st}}
 function bar(t){const g=prog(t);return g.n>12?[el('span','',`${g.done+1}/${g.n}`)]:g.st.map(c=>el('div','b'+c))}
 let clearing=0; // 显示 _CLEAR._ 到什么时候
-function clear(){clearing=Date.now()+900;shown='clear';run++;const p=el('p','','_CLEAR._');p.id='clear';$('view').replaceChildren(p);$('stepActs').hidden=true;setTimeout(draw,920)}
+let fin=''; // 整件事做完的那句话，显示完 _CLEAR._ 后出现几秒
+function clear(done){clearing=Date.now()+900;shown='clear';run++;const p=el('p','','_CLEAR._');p.id='clear';$('view').replaceChildren(p);$('stepActs').hidden=true;setTimeout(draw,920);
+  if(done){const x=fin=`致... ${done.who}，“${done.title}”已执行。此乃指令之意。`;setTimeout(()=>{if(fin==x){fin='';draw()}},5500)}}
 function term(){if(Date.now()<clearing)return;
-  const c=cur(),busy=wait||!c&&!paused&&plans.some(p=>p.got&&!p.ask&&!p.err);$('stepActs').hidden=!!busy||!(c||paused&&tasks[0]);$('bStuck').hidden=$('bDone').hidden=!c;$('bGo').hidden=!!c;
+  const c=cur(),busy=wait||!c&&!fin&&!paused&&plans.some(p=>p.got&&!p.ask&&!p.err);$('stepActs').hidden=!!fin||!(wait||!busy&&(c||paused&&tasks[0]));$('bStuck').hidden=$('bDone').hidden=!!wait||!c;$('bGo').hidden=!!wait||!!c;$('bStop').hidden=!wait;
+  if(fin){if(shown!=fin){shown=fin;run++;const p=el('p');p.id='txt';$('view').replaceChildren(p);decode(p,fin)}return}
   if(busy){if(shown!='wait'){shown='wait';noise()}return}
   if(c){if(shown==c.s)return;shown=c.s;run++;
     const b=el('div'),p=el('p');b.id='bar';b.append(...bar(tasks[0]));b.setAttribute('aria-label',`第 ${prog(tasks[0]).done+1} 步，共 ${prog(tasks[0]).n} 步`);p.id='txt';
     $('view').replaceChildren(b,p);decode(p,`致... ${tasks[0].who}，${c.x}`);return}
-  const k=paused?'合上双目':'谨遵指令';if(shown==k)return;shown=k;run++;
+  const k=paused?'合上双目':'谨遵指令之意';if(shown==k)return;shown=k;run++;
   const v=el('div');v.innerHTML=`<svg viewBox="0 0 27 24" aria-hidden="true"><path d="${FLOWER}"/></svg>`;const p=el('p','',`- ${k} -`);p.id='idle';$('view').replaceChildren(v,p)}
 
 const ICON={up:'<svg viewBox="0 0 24 24"><path d="M12 20V5M5 12l7-7 7 7"/></svg>',del:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  play:'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
   again:'<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5M17 3v5h-5"/></svg>',
   pause:'<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>'};
 const icon=(n,l,f)=>{const b=el('button','ic');b.innerHTML=ICON[n];b.ariaLabel=b.title=l;b.onclick=f;return b};
 function draw(){term();drawPlans();
-  $('pause').innerHTML=ICON.pause;$('pause').hidden=!tasks.length||paused;
-  const was=$('list').querySelector('ol'),y=was&&was.dataset.id==openId?was.scrollTop:-1;
+  $('pause').innerHTML=paused?ICON.play:ICON.pause;$('pause').ariaLabel=$('pause').title=paused?'睁开双目':'合上双目';$('pause').hidden=!tasks.length;
+  const was=$('list').querySelector('ol'),y=was&&was.dataset.id==openId+tasks.find(t=>t.id==openId)?.i?was.scrollTop:-1;
   $('list').replaceChildren(...tasks.map((t,n)=>{const li=el('li'),h=el('button','t'),b=el('div');b.append(...bar(t));h.append(el('span','',t.title),b);h.ariaExpanded=openId==t.id;
     h.onclick=()=>{openId=openId==t.id?'':t.id;draw()};li.append(h);
-    if(openId==t.id){const ol=el('ol');ol.dataset.id=t.id;let g='';
-      t.steps.forEach((x,k)=>{if(x.p&&x.p!=g)ol.append(el('li','g',x.px));g=x.p||'';
-        const r=el('li',(k<t.i?'d':k==t.i?'n':'')+(x.p?' s':'')),q=el('button','',x.x);q.onclick=()=>{if(n||k!=t.i)op({t:'go',x:t.id,s:x.s})};r.append(q);ol.append(r)}); // 点哪一步就改做哪一步；点做过的就退回去
+    if(openId==t.id){const ol=el('ol');ol.dataset.id=t.id+t.i;let g='';
+      t.steps.forEach((x,k)=>{if(x.p&&x.p!=g){const r=el('li','g'),q=el('button','',x.px);q.onclick=()=>op({t:'join',x:t.id,s:x.p});r.append(q);ol.append(r)} // 点原来那一步：不要拆出来的几小步了，并回去
+        g=x.p||'';
+        const r=el('li',(k==t.i?'n':x.d?'d':'')+(x.p?' s':'')),q=el('button','',x.x);q.onclick=()=>{if(n||k!=t.i)op({t:'go',x:t.id,s:x.s})};r.append(q);ol.append(r)}); // 点哪一步就改做哪一步；点做过的就退回去
       const o=el('div','o');
-      if(n)o.append(icon('up','提前执行',()=>op({t:'first',x:t.id})));const d=icon('del','废止',()=>{const y=el('button','sure','废止此令');y.onclick=()=>op({t:'del',x:t.id});d.replaceWith(y);y.focus();setTimeout(()=>y.isConnected&&y.replaceWith(d),4000)});o.append(d);li.append(ol,o)}
+      if(n)o.append(icon('up','提前执行',()=>op({t:'first',x:t.id})));o.append(icon('del','废止',()=>{op({t:'del',x:t.id});undo({t:'undo',x:t.id,gone:{task:t,at:n}})}));li.append(ol,o)}
     return li}));
   const ol=$('list').querySelector('ol');if(ol){const now=ol.querySelector('.n');ol.scrollTop=y>=0?y:now?now.offsetTop-ol.offsetTop-40:0}
   mem.set('tasks',{...base,pend})}
@@ -180,7 +183,7 @@ function planRow(p){const li=el('li',p.err||p.ask?'':'run'),r=el('div','r');r.ap
   if(p.err){const b=icon('again','再拆一次',()=>{drop(p.id);weave(p.x,p.say)});r.append(b,del);li.append(el('div','err',p.err))}
   else if(p.ask){r.append(del);const f=el('form'),i=el('input'),b=el('button','','答');b.type='submit';i.ariaLabel=p.ask;i.maxLength=200;f.append(i,b);
     f.onsubmit=e=>{e.preventDefault();const a=i.value.trim();if(!a){i.focus();return}drop(p.id);weave(p.x,`${p.x}\n问：${p.ask}\n答：${a}`)};li.append(el('div','',p.ask),f)}
-  else{const i=el('i','','_');r.append(i,del);if(!still){const t=setInterval(()=>{if(li.isConnected)i.textContent=Array.from({length:4},junk).join('');else clearInterval(t)},90)}}
+  else{const i=el('i','','_');r.append(i,icon('del','不拆了',()=>{drop(p.id);act({t:'drop',x:p.id}).catch(()=>{})}));if(!still){const t=setInterval(()=>{if(li.isConnected)i.textContent=Array.from({length:4},junk).join('');else clearInterval(t)},90)}}
   return li}
 const drop=id=>{plans=plans.filter(p=>p.id!=id);draw()};
 /** 交给 LLM 拆。x 是显示的原话，say 是真正发出去的（答过问题的带着问和答） */
@@ -196,14 +199,23 @@ async function act(o){tell('');const m={id:newId(),...o};try{await send(m)}catch
   clearTimeout(helloT);helloT=setTimeout(()=>{setOn(false);if(wait){wait='';draw()}tell('终端未连上',1)},9000);return m.id}
 /** 改任务表的操作：先在这里生效，再发给手表；发不出去就退回 */
 async function op(o){const m={id:newId(),at:Date.now(),...o};pend.push(m);view();draw();
-  try{await act({...o,id:m.id})}catch(e){pend=pend.filter(p=>p!=m);view();draw();tell(e.message,1)}}
+  try{await act({...o,id:m.id,gone:undefined})}catch(e){pend=pend.filter(p=>p!=m);view();draw();tell(e.message,1)}}
 /** 和手表上 Tasks.java 里同名的操作做一样的事 */
 const OPS={
-  done(b,o){const t=b.tasks[0];if(!t||t.steps[t.i].s!=o.s)return;if(t.i+1<t.steps.length)t.i++;else b.tasks.shift()},
-  first(b,o){const k=b.tasks.findIndex(t=>t.id==o.x);if(k>0)b.tasks.unshift(...b.tasks.splice(k,1))},
-  del(b,o){b.tasks=b.tasks.filter(t=>t.id!=o.x)},
+  done(b,o){const t=b.tasks[0],x=t&&t.steps[t.i];if(!x||x.s!=o.s)return;const was=structuredClone(t);x.d=true;
+    const g=t.steps.findIndex(y=>!y.d&&grp(y)==grp(x)),k=g<0?t.steps.findIndex(y=>!y.d):g;if(k<0){b.tasks.shift();b.gone={task:was,at:0}}else t.i=k}, // 先做完同一步拆出来的其他小步，再从头找第一个没做的
+  first(b,o){b.paused=false;const k=b.tasks.findIndex(t=>t.id==o.x);if(k>0)b.tasks.unshift(...b.tasks.splice(k,1))},
+  del(b,o){const k=b.tasks.findIndex(t=>t.id==o.x);if(k>=0)b.gone={task:b.tasks.splice(k,1)[0],at:k}},
+  undo(b,o){const g=o.gone||b.gone;if(!g||g.task.id!=o.x||b.tasks.some(t=>t.id==o.x))return;b.tasks.splice(g.at,0,g.task);b.gone=null},
+  join(b,o){const t=b.tasks.find(t=>t.id==o.x),l=t?t.steps.filter(x=>x.p==o.s):[];if(!l.length)return;t.i=t.steps.indexOf(l[0]);
+    t.steps.splice(t.i,l.length,{s:o.s,x:l[0].px,m:l.reduce((n,x)=>n+x.m,0)});OPS.first(b,o)},
   pause(b,o){b.paused=o.v},
-  go(b,o){const t=b.tasks.find(t=>t.id==o.x),k=t?t.steps.findIndex(x=>x.s==o.s):-1;if(k<0)return;if(k<t.i)t.i--;const [x]=t.steps.splice(k,1);t.steps.splice(t.i,0,x);OPS.first(b,o)}};
+  go(b,o){const t=b.tasks.find(t=>t.id==o.x),k=t?t.steps.findIndex(x=>x.s==o.s):-1;if(k<0)return;delete t.steps[k].d;t.i=k;OPS.first(b,o)}};
+/** 旧版存的任务没有 d（做完了）：i 前面的都算做完 */
+const fresh=l=>{for(const t of l)if(!t.v){t.v=2;t.steps.forEach((x,k)=>{if(k<t.i)x.d=true})}return l};
+let undoT;
+/** 做完一步或废止以后，几秒内可以撤回 */
+function undo(o){const b=$('undo');clearTimeout(undoT);b.hidden=!o;if(!o)return;b.onclick=()=>{undo();fin='';op(o)};undoT=setTimeout(undo,8000)}
 function view(){const b=structuredClone(base);pend.forEach(o=>OPS[o.t](b,o));tasks=b.tasks;paused=b.paused}
 function plan(){const x=$('in').value.trim();if(!x){$('in').focus();return}
   if(!mem.get('llm')){openCfg();after=plan;return}
@@ -211,18 +223,12 @@ function plan(){const x=$('in').value.trim();if(!x){$('in').focus();return}
 async function issue(){const x=$('in').value.trim();if(!x){$('in').focus();return}
   fill('');try{const p=act({t:'say',id:sayId=newId(),x});tell('传令中……');await p}catch(e){if(!$('in').value)fill(x);tell(e.message,1)}}
 $('bPlan').onclick=plan;$('bSay').onclick=issue;
-// 执行一步时按钮是锁着的：按住 0.7 秒才生效，防误触，按着时按钮从左往右填满
-function hold(b,f){let t=0;
-  const off=()=>{b.classList.remove('hold');clearTimeout(t);t=0},
-    on=()=>{if(t)return;b.classList.add('hold');t=setTimeout(()=>{off();f()},700)},
-    up=off;
-  b.onpointerdown=e=>{if(e.button==0)on()};b.onpointerup=up;b.onpointerleave=b.onpointercancel=off;b.oncontextmenu=e=>e.preventDefault();
-  b.onkeydown=e=>{if(e.key==' '||e.key=='Enter'){e.preventDefault();on()}};b.onkeyup=up;b.onblur=off;
-  b.onclick=e=>{if(!e.detail)f()}} // 旁白等辅助功能的点按没有按住的过程，直接生效
-hold($('bDone'),()=>{const c=cur();if(!c||wait)return;clear();op({t:'done',s:c.s})});
-hold($('bStuck'),()=>{const c=cur();if(!c||wait)return;const id=wait=newId();draw();
-  act({t:'stuck',id,s:c.s}).catch(e=>{wait='';draw();tell(e.message,1)});setTimeout(()=>{if(wait==id){wait='';draw();tell('LLM 没有回应',1)}},200000)});
-$('pause').onclick=()=>op({t:'pause',v:true});$('bGo').onclick=()=>op({t:'pause',v:false});
+$('bDone').onclick=()=>{const c=cur(),t=tasks[0];if(!c||wait)return;const last=lastOne(t);clear(last&&t);op({t:'done',s:c.s});undo(last?{t:'undo',x:t.id,gone:{task:t,at:0}}:{t:'go',x:t.id,s:c.s})};
+const lastOne=t=>t.steps.every((x,k)=>x.d||k==t.i); // 做完这一步，整件事就做完了
+$('bStop').onclick=()=>{const x=wait;wait='';draw();act({t:'drop',x}).catch(()=>{})};
+$('bStuck').onclick=()=>{const c=cur();if(!c||wait)return;undo();const id=wait=newId();draw();
+  act({t:'stuck',id,s:c.s}).catch(e=>{wait='';draw();tell(e.message,1)});setTimeout(()=>{if(wait==id){wait='';draw();tell('LLM 没有回应',1)}},200000)};
+$('pause').onclick=()=>op({t:'pause',v:!paused});$('bGo').onclick=()=>op({t:'pause',v:false});
 $('in').oninput=()=>{const i=$('in'),a=i.selectionStart,y=scrollY;fill(i.value);i.setSelectionRange(a,a);scrollTo(0,y)};
 $('in').onkeydown=e=>{if(e.key=='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();e.shiftKey?issue():plan()}};
 
@@ -232,7 +238,7 @@ async function hello(){clearTimeout(helloT);try{hiId=newId();hiAt=Date.now();awa
 function listen(){since0=Date.now();es&&es.close();es=new EventSource(`${RELAY}/${topic}/sse?since=${mem.get('since')||'12h'}`);
   const me=es;es.onerror=()=>{if(me===es&&es.readyState==2)setTimeout(()=>me===es&&listen(),5000)}; // 浏览器不再自动重连时，隔 5 秒重连
   es.onmessage=e=>{line=line.then(()=>got(JSON.parse(e.data))).catch(()=>{})}}
-const prev=(t,c)=>{const k=t.steps.findIndex(x=>x.s==c.s);return k>=0&&k<t.i}; // 这一步在别处做完了
+const prev=(t,c)=>!!t.steps.find(x=>x.s==c.s)?.d; // 这一步在别处做完了
 let line=Promise.resolve(); // 一条处理完再处理下一条，解密和解压快慢不同也不会乱序
 const unzip=async z=>JSON.parse(await new Response(new Blob([ub64(z)]).stream().pipeThrough(new DecompressionStream('deflate'))).text());
 async function got(v){if(v.event&&v.event!='message')return;let m;try{m=await open_(v.message)}catch{return}
@@ -248,17 +254,17 @@ async function handle(m){if(m.f!='w')return;
         memory=x;mem.set('mem',{memory,mrev})}return}
     if(m.t=='tasks'){if(m.ack)pend=pend.filter(o=>o.id!=m.ack);if(m.rev<base.rev)return;
       const p=parts.rev==m.rev?parts:(parts={rev:m.rev,a:[]});p.a[m.k]=m.z??m.a;
-      if(p.a.filter(Boolean).length==m.n){const o=tasks[0],c=cur();base={tasks:m.z?await unzip(p.a.join('')):p.a.flat(),rev:m.rev,paused:m.pause};
+      if(p.a.filter(Boolean).length==m.n){const o=tasks[0],c=cur();base={tasks:m.z?await unzip(p.a.join('')):p.a.flat(),rev:m.rev,paused:m.pause};fresh(base.tasks);
         if(!m.z)pend=[]; // 手表还是旧版，不会说做了哪一条
         view();const n=o&&tasks.find(t=>t.id==o.id),k=c&&cur();
         if(!k||k.s!=c?.s)wait='';
-        if(c&&(n?prev(n,c):o.i==o.steps.length-1))clear();draw()}return}
+        if(c&&c.s!=k?.s&&(n?prev(n,c):lastOne(o)))clear(!n&&o);draw()}return}
     if(m.t!='st')return;
     if(m.id==cfgId){clearTimeout(cfgT);$('note').className=m.s=='err'?'err':'';$('note').textContent=m.s=='err'?m.x:'已接通 '+m.x;if(m.s=='ok'){mem.set('llm',m.x);if(after){const f=after;after=null;$('dlg').close();f()}}return}
     const p=plans.find(p=>p.id==m.id);
     if(p){if(m.s=='got')p.got=Date.now();else if(m.s=='ask')p.ask=m.x;else if(m.s=='err')p.err=m.x;else plans=plans.filter(q=>q!=p);draw();return}
     if(m.s=='err'){if(m.id==wait){wait='';tell(m.x,1);draw()}}
-    else if(m.id==sayId&&m.s!='ok')tell(m.s=='read'?'指令已被接收':'指令已送达')}
+    else if(m.id==sayId&&m.s!='ok'){tell(m.s=='read'?'指令已被接收':'指令已送达');if(m.s=='read')setTimeout(()=>{if($('say').textContent=='指令已被接收')tell('')},4000)}}
 
 let after=null,cfgT; // 接口通了以后接着做的事
 function openCfg(){after=null;const c=mem.get('cfg',{base:'https://api.deepseek.com',model:'deepseek-flash'});$('base').value=c.base;$('model').value=c.model;$('key').value='';
@@ -272,8 +278,7 @@ $('dlg').querySelector('form').onsubmit=async e=>{e.preventDefault();const base=
 $('gear').onclick=openCfg;
 async function sendMem(x){const c=[...x],g=newId(),n=Math.max(1,Math.ceil(c.length/600));for(let k=0;k<n;k++)await send({t:'mem',id:newId(),g,k,n,x:c.slice(k*600,k*600+600).join('')})} // 分成每份 600 字，中转站一条消息有上限
 $('book').onclick=()=>{$('mem').value=memory;$('memo').showModal();$('mem').focus()};
-$('memShut').onclick=()=>$('memo').close();
-$('memo').querySelector('form').onsubmit=async e=>{e.preventDefault();const x=$('mem').value.trim();$('memo').close();if(x==memory)return;
+$('memo').onclose=async()=>{const x=$('mem').value.trim();if(x==memory)return; // 怎么关上都算记下，按 Esc 也不丢
   const old=memory;memory=x;mem.set('mem',{memory,mrev});
   try{await sendMem(x);tell('')}catch{memory=old;mem.set('mem',{memory,mrev});tell('记忆没有存上',1);$('mem').value=x;$('memo').showModal()}};
 $('copy').onclick=async()=>{const u=location.href.split('#')[0]+'#'+secret;try{await navigator.clipboard.writeText(u);tell('已复制')}catch{prompt('复制这个配对链接',u)}setTimeout(()=>tell(''),4000)};
@@ -287,7 +292,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&key){list
   topic='px'+[...await sha('topic:'+secret)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,32);
   key=await crypto.subtle.importKey('raw',await sha('enc:'+secret),'AES-GCM',false,['encrypt','decrypt'])}
   const b=mem.get('mem');if(b){memory=b.memory;mrev=b.mrev}
-  const m=mem.get('tasks');if(m&&m.tasks){base={tasks:m.tasks,rev:m.rev,paused:m.paused};pend=(m.pend||[]).filter(o=>Date.now()-o.at<432e5);view()}
+  const m=mem.get('tasks');if(m&&m.tasks){base={tasks:fresh(m.tasks),rev:m.rev,paused:m.paused};pend=(m.pend||[]).filter(o=>Date.now()-o.at<432e5);view()}
   plans=mem.get('plans',[])||[];
   $('app').hidden=false;draw();listen();hello()})();
 addEventListener('hashchange',()=>location.reload());
