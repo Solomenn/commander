@@ -432,13 +432,18 @@ final class Screen extends View {
     private void frame(Canvas c) {
         JSONObject t = Tasks.head(st);
         if (t == null) return;
-        int n = t.optJSONArray("steps").length(), at = t.optInt("i"), q = 12 * unit(), gap = 6 * unit();
+        int[] g = Tasks.progress(t);
+        int n = g[1], at = g[2], q = 12 * unit(), gap = 6 * unit();
         float w = getWidth();
-        while (q > 3 && n * (q + gap) > w * .5f) { q--; gap = Math.max(2, q / 2); }    // 步数多时方块变小，不超出圆屏
         float x = Math.round((w - n * q - (n - 1) * gap) / 2), y = Math.round(w * .095f);
         p.clearShadowLayer();
         p.setAntiAlias(false);
-        for (int k = 0; k < n; k++, x += q + gap) {
+        if (n > 12) {                                         // 步数多，方块数不清，改写成 3/20
+            font(24 * unit());
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setColor(BODY);
+            c.drawText(g[0] + 1 + "/" + n, w / 2, y + q * 1.5f, p);
+        } else for (int k = 0; k < n; k++, x += q + gap) {
             p.setColor(k == at ? INK : DIM);
             p.setStyle(k <= at ? Paint.Style.FILL : Paint.Style.STROKE);
             p.setStrokeWidth(2 * unit());

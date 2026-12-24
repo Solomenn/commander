@@ -84,11 +84,14 @@ public final class Link extends Service {
     }
 
     /** 任务表变了：发给 iPhone 和 Mac，重设闹钟，刷新手表画面 */
-    private void sync() {
+    private void sync() { sync(""); }
+
+    /** ack 是引起这次变化的消息编号，网页据此知道哪些操作手表已经做了 */
+    private void sync(String ack) {
         try {
-            java.util.List<JSONArray> ps = Tasks.parts(st);
+            java.util.List<String> ps = Tasks.parts(st);
             for (int k = 0; k < ps.size(); k++) send(new JSONObject().put("t", "tasks").put("rev", st.p.getInt("rev", 0))
-                .put("k", k).put("n", ps.size()).put("a", ps.get(k)).put("pause", Tasks.paused(st)));
+                .put("k", k).put("n", ps.size()).put("z", ps.get(k)).put("pause", Tasks.paused(st)).put("ack", ack));
         } catch (Exception ignored) { }
         if (st.p.getInt("mrev", 0) != st.p.getInt("mrevSent", 0)) sendMem();
         alarm();
@@ -190,7 +193,7 @@ public final class Link extends Service {
                     if (m.optInt("mrev", -1) != st.p.getInt("mrev", 0)) sendMem();
                     break;
                 case "say": if (!x.trim().isEmpty()) { st.push(id, x.trim()); state(id, "got", ""); announce(); } break;
-                case "plan": cpu.acquire(200000); llm.execute(() -> {
+                case "plan": state(id, "got", ""); cpu.acquire(200000); llm.execute(() -> {
                     try {
                         boolean free = Tasks.head(st) == null;
                         JSONObject o = Llm.plan(st, x);
@@ -206,18 +209,19 @@ public final class Link extends Service {
                 }); break;
                 case "done":
                     boolean moved = Tasks.done(st, m.optString("s"));
-                    sync();                                            // 没有这一步时也回一份任务表，让网页对上
+                    sync(id);                                          // 没有这一步时也回一份任务表，让网页对上
                     if (moved) announce();
                     break;
-                case "stuck": stuck(m.optString("s"), id); break;
-                case "first": Tasks.first(st, x); sync(); announce(); break;
-                case "del": Tasks.remove(st, x); sync(); break;
+                case "stuck": state(id, "got", ""); stuck(m.optString("s"), id); break;
+                case "first": Tasks.first(st, x); sync(id); announce(); break;
+                case "go": Tasks.go(st, x, m.optString("s")); sync(id); announce(); break;
+                case "del": Tasks.remove(st, x); sync(id); break;
                 case "mem":                                            // 改好的记忆，分成 n 份，收齐了才换
                     if (!m.optString("g").equals(memId)) { memId = m.optString("g"); memIn.clear(); }
                     memIn.put(m.optInt("k"), x);
                     if (memIn.size() == m.optInt("n")) { st.setMem(String.join("", memIn.values())); memIn.clear(); sendMem(); }
                     break;
-                case "pause": Tasks.pause(st, m.optBoolean("v")); sync(); break;
+                case "pause": Tasks.pause(st, m.optBoolean("v")); sync(id); break;
                 case "cfg":
                     SharedPreferences.Editor e = st.p.edit().putString("base", m.optString("base").trim()).putString("model", m.optString("model").trim());
                     if (!m.optString("key").isEmpty()) e.putString("key", m.optString("key").trim());
