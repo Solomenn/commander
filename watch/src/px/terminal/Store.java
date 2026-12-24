@@ -83,13 +83,52 @@ final class Store {
         catch (Exception e) { return null; }
     }
 
+    // ---- 记忆：一份纯文字，每次纺织和解读时交给 LLM；在 iPhone 和 Mac 上能看能改 ----
+    // 以 [月-日] 开头的行是手表自动记的经过，只留最近 20 行；其余的行是他自己写的，或 LLM 从他的话里记下的。
+
+    private static final int MEM_MAX = 6000, LOG_MAX = 20;
+
+    String mem() { return p.getString("mem", ""); }
+
+    /** 换成 iPhone 或 Mac 上改好的一份 */
+    synchronized void setMem(String x) {
+        x = x.trim();
+        if (x.length() > MEM_MAX) x = x.substring(0, MEM_MAX);
+        p.edit().putString("mem", x).putInt("mrev", p.getInt("mrev", 0) + 1).apply();
+    }
+
+    /** 记下 LLM 从他的话里挑出来的一行，加在经过的前面；已经有的不再记 */
+    synchronized void learn(String line) {
+        line = line.trim().replace('\n', ' ');
+        String m = mem();
+        if (line.isEmpty() || line.length() > 200 || line.startsWith("[") || ("\n" + m + "\n").contains("\n" + line + "\n")) return;
+        int at = 0;
+        for (String l : m.split("\n")) { if (isLog(l)) break; at += l.length() + 1; }
+        at = Math.min(at, m.length());
+        String head = m.substring(0, at).trim(), tail = m.substring(at).trim();
+        setMem((head.isEmpty() ? "" : head + "\n") + line + (tail.isEmpty() ? "" : "\n" + tail));
+    }
+
+    /** 自动记一行经过，例如 [12-24] 已执行：hot20 第1题 */
+    synchronized void log(String line) {
+        String m = mem() + "\n[" + new java.text.SimpleDateFormat("MM-dd", java.util.Locale.CHINA).format(new java.util.Date()) + "] " + line;
+        int extra = -LOG_MAX;
+        for (String l : m.split("\n")) if (isLog(l)) extra++;
+        StringBuilder b = new StringBuilder();
+        for (String l : m.split("\n")) if (!isLog(l) || extra-- <= 0) b.append(l).append('\n');
+        setMem(b.toString());
+    }
+
+    private static boolean isLog(String l) { return l.matches("\\[\\d\\d-\\d\\d\\] .*"); }
+
     synchronized void pop() {
         try {
             JSONArray a = new JSONArray(p.getString("queue", "[]"));
             if (a.length() == 0) return;
-            String last = a.getJSONObject(0).getString("x");
+            JSONObject m = a.getJSONObject(0);
             a.remove(0);
-            p.edit().putString("queue", a.toString()).putString("last", last).apply();
+            p.edit().putString("queue", a.toString()).apply();
+            if (!m.optString("id").isEmpty()) p.edit().putString("last", m.getString("x")).apply();  // 待机时点一下能重看；任务做完的那句话不重看
         } catch (Exception ignored) { }
     }
 }

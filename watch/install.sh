@@ -41,7 +41,13 @@ if [ -z "$OK" ]; then
   else echo "没找到手表。看三处：手表的 USB 调试开着；手表在底座上放正、显示在充电；底座直接插 Mac，不经过扩展坞。都对还找不到，就是这条底座线只供电、不传数据"; fi
   exit 1
 fi
-"$ADB" -s "$D" install -r prescript-watch.apk || { echo "安装失败，把上面这行英文发给 Claude"; exit 1; }
+R=$("$ADB" -s "$D" install -r prescript-watch.apk 2>&1); echo "$R"
+case "$R" in *INSTALL_FAILED_UPDATE_INCOMPATIBLE*)
+  echo "手表上装的那一版签名不同，要先卸载它才能装新的。手表上的任务和 API Key 会清空，之后重新扫一次码、填一次 Key；记忆在 iPhone 上有副本，不会丢"
+  printf "按回车继续，按 Ctrl+C 取消"; read -r _ </dev/tty || exit 1
+  "$ADB" -s "$D" uninstall px.terminal; R=$("$ADB" -s "$D" install -r prescript-watch.apk 2>&1); echo "$R";;
+esac
+case "$R" in *Success*) ;; *) false;; esac || { echo "安装失败，把上面这行英文发给 Claude"; exit 1; }
 "$ADB" -s "$D" shell appops set px.terminal SYSTEM_ALERT_WINDOW allow      # 指令到了能自己亮屏弹出来
 "$ADB" -s "$D" shell dumpsys deviceidle whitelist +px.terminal >/dev/null  # 熄屏后不断网
 "$ADB" -s "$D" shell am start -n px.terminal/.Main >/dev/null

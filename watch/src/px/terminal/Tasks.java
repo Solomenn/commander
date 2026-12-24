@@ -68,7 +68,7 @@ final class Tasks {
             JSONObject t = a.optJSONObject(0), now = stepOf(t);
             if (now == null || !now.optString("s").equals(s)) return false;
             if (t.optInt("i") + 1 < t.getJSONArray("steps").length()) t.put("i", t.optInt("i") + 1);
-            else { a.remove(0); st.push("", "致... " + t.optString("who") + "，“" + t.optString("title") + "”已执行。此乃指令之意。"); }
+            else { a.remove(0); st.push("", "致... " + t.optString("who") + "，“" + t.optString("title") + "”已执行。此乃指令之意。"); st.log("已执行：" + t.optString("title")); }
             save(st, a);
             return true;
         } catch (Exception e) { return false; }
@@ -85,6 +85,7 @@ final class Tasks {
             else for (int j = 0; j < small.length(); j++) steps.put(small.get(j));
         }
         t.put("steps", steps);
+        st.log("做不动，换成了更小的几步：“" + now.optString("x") + "”（" + t.optString("title") + "）");
         save(st, a);
     }
 

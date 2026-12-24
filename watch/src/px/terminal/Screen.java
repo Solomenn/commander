@@ -77,11 +77,13 @@ final class Screen extends View {
     private final Random rnd = new Random();
     private int mode = IDLE;
     private static final int HOLD = 1000, OPEN = 5000;         // 按住多少毫秒解锁；解锁后多少毫秒没点就重新锁上
-    private boolean unlocked, hint;                           // 锁开着吗；正在提示“按住”吗
+    private boolean unlocked;                                 // 锁开着吗
     private int pressed;                                      // 手指按下时落在哪个按钮上：0 没有，1 解读，2 已执行
     private long heldAt;                                      // 从什么时候开始按住的；0 = 没按着
     private float downX, downY;
-    private final Runnable unlock = this::unlock, relock = this::lock, unhint = () -> { hint = false; invalidate(); };
+    private boolean spent;                                    // 这次按下已经用来解锁或收起了：手指还没抬起，后面的动作都不算
+    private static final int BYE = 5000;                      // 任务做完的那句话，破译完多少毫秒后自己收起
+    private final Runnable unlock = this::unlock, relock = this::lock;
     private boolean showPair;
     private QrCode qr;
     private JSONObject step;                                  // 屏上显示的是哪一步；显示普通指令时是 null
@@ -123,13 +125,14 @@ final class Screen extends View {
      */
     @Override public boolean onTouchEvent(MotionEvent e) {
         int a = e.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) spent = false;
+        if (spent) return true;
         boolean still = mode == TEXT && t0 != 0 && SystemClock.uptimeMillis() - t0 >= BODY1;   // 破译完了
         if (a == MotionEvent.ACTION_DOWN) {
             g.setIsLongpressEnabled(mode == IDLE);
             pressed = still && unlocked && e.getY() > getHeight() * BOTTOM ? (e.getX() < getWidth() / 2f ? 1 : 2) : 0;
             if (still && !unlocked) {
                 heldAt = SystemClock.uptimeMillis();
-                hint = false;
                 postDelayed(unlock, HOLD);
                 invalidate();
             }
@@ -139,7 +142,6 @@ final class Screen extends View {
             if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL || a == MotionEvent.ACTION_POINTER_DOWN || moved) {
                 removeCallbacks(unlock);
                 heldAt = 0;
-                if (a == MotionEvent.ACTION_UP) { hint = true; removeCallbacks(unhint); postDelayed(unhint, 1200); }
                 invalidate();
             }
         } else if (a == MotionEvent.ACTION_UP && pressed != 0) {
@@ -164,7 +166,6 @@ final class Screen extends View {
         unlocked = false;
         heldAt = 0;
         pressed = 0;
-        hint = false;
         removeCallbacks(unlock);
         removeCallbacks(relock);
         invalidate();
@@ -173,18 +174,30 @@ final class Screen extends View {
     private void unlock() {
         heldAt = 0;
         if (mode != TEXT) return;
+        spent = true;
+        MotionEvent x = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
+        g.onTouchEvent(x);                                    // 不然松手会被当成点了一下：普通指令刚收起又被重放
+        x.recycle();
         ((Main) getContext()).quiet();
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         if (step == null) {                                   // 普通指令：收起，接着看下一样
-            beep.stop();
-            mode = IDLE;
-            if (Tasks.step(st) != null) open(); else refresh();
+            leave();
             return;
         }
         unlocked = true;
         postDelayed(relock, OPEN);
         invalidate();
     }
+
+    /** 收起普通指令，接着看下一样 */
+    private void leave() {
+        beep.stop();
+        mode = IDLE;
+        if (Tasks.step(st) != null) open(); else refresh();
+    }
+
+    /** 屏上是任务做完的那句话：不用按住，过几秒自己收起 */
+    private boolean bye() { return mode == TEXT && step == null && "".equals(curId); }
 
     /** 1 解读，把这一步拆小；2 已执行，这一步做完了 */
     private void act(int b) {
@@ -435,23 +448,18 @@ final class Screen extends View {
         if (unlocked) { button(c, "解读", w * .32f, BODY); button(c, "已执行", w * .66f, INK); }
     }
 
-    /** 锁着时：下方一把小锁；轻碰提示怎么开；按住时屏幕边上一圈光填满就开了 */
+    /** 锁着时：下方一把小锁；按住时屏幕边上一圈光填满就开了 */
     private void guard(Canvas c) {
         if (unlocked) return;
         float w = getWidth();
-        if (hint) {
-            font(24 * unit());
-            p.setTextAlign(Paint.Align.CENTER);
-            p.setColor(BODY);
-            c.drawText(step != null ? "按住解锁" : "按住收起", w / 2, Math.round(w * .9f), p);
-        } else {
-            int q = 3 * unit();
-            float x0 = Math.round(w / 2 - LOCK[0].length() * q / 2f), y0 = Math.round(w * .865f);
-            font(24 * unit());
-            p.setColor(DIM);
-            for (int y = 0; y < LOCK.length; y++) for (int x = 0; x < LOCK[y].length(); x++) if (LOCK[y].charAt(x) == '#')
-                c.drawRect(x0 + x * q, y0 + y * q, x0 + (x + 1) * q, y0 + (y + 1) * q, p);
-        }
+        int q = 3 * unit();
+        float x0 = Math.round(w / 2 - LOCK[0].length() * q / 2f), y0 = Math.round(w * .865f);
+        p.clearShadowLayer();
+        p.setAntiAlias(false);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(DIM);
+        for (int y = 0; y < LOCK.length; y++) for (int x = 0; x < LOCK[y].length(); x++) if (LOCK[y].charAt(x) == '#')
+            c.drawRect(x0 + x * q, y0 + y * q, x0 + (x + 1) * q, y0 + (y + 1) * q, p);
         if (heldAt == 0) return;
         float in = w * .018f;
         p.setAntiAlias(true);
@@ -542,7 +550,8 @@ final class Screen extends View {
         }
         c.restore();
         if (step != null) frame(c);
-        if (done) guard(c);
+        if (bye()) { if (t >= BODY1 + BYE) { post(() -> { if (bye()) leave(); }); return; } }
+        else if (done) guard(c);
 
         postInvalidateDelayed(done ? 530 - (t - BODY1) % 530 : STEP);
     }

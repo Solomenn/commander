@@ -32,6 +32,8 @@ public final class Link extends Service {
     private volatile long lastLine;
     private volatile HttpURLConnection conn;
     private PowerManager.WakeLock cpu;
+    private String memId = "";                                // 正在收哪一次改好的记忆
+    private final java.util.TreeMap<Integer, String> memIn = new java.util.TreeMap<>();   // 已经收到的几份，按先后排
 
     static void start(Context c) { act(c, "wake", ""); }
 
@@ -88,19 +90,38 @@ public final class Link extends Service {
             for (int k = 0; k < ps.size(); k++) send(new JSONObject().put("t", "tasks").put("rev", st.p.getInt("rev", 0))
                 .put("k", k).put("n", ps.size()).put("a", ps.get(k)).put("pause", Tasks.paused(st)));
         } catch (Exception ignored) { }
+        if (st.p.getInt("mrev", 0) != st.p.getInt("mrevSent", 0)) sendMem();
         alarm();
         changed.run();
+    }
+
+    /** 记忆变了：发给 iPhone 和 Mac。每份 700 个字，加密后不超过中转站一条消息的上限 */
+    private void sendMem() {
+        String x = st.mem();
+        int r = st.p.getInt("mrev", 0);
+        java.util.List<String> ps = new ArrayList<>();
+        for (int a = 0, b; a < x.length(); a = b) {
+            b = Math.min(x.length(), a + 700);
+            if (b < x.length() && Character.isHighSurrogate(x.charAt(b - 1))) b--;    // 表情符号占两个 char，不从中间切开
+            ps.add(x.substring(a, b));
+        }
+        if (ps.isEmpty()) ps.add("");
+        try {
+            for (int k = 0; k < ps.size(); k++) send(new JSONObject().put("t", "mem").put("r", r).put("k", k).put("n", ps.size()).put("x", ps.get(k)));
+        } catch (Exception ignored) { }
+        st.p.edit().putInt("mrevSent", r).apply();
     }
 
     /** 把编号是 s 的一步拆小。id 是 iPhone 或 Mac 发来的消息编号；手表上点的没有编号 */
     private void stuck(String s, String id) {
         splitting = true;
         changed.run();
+        cpu.acquire(200000);                                   // LLM 想的时候手表不睡
         llm.execute(() -> {
             try {
                 JSONObject now = Tasks.step(st);
                 if (now == null || !now.optString("s").equals(s)) { sync(); return; }
-                Tasks.replace(st, s, Llm.split(st.p, Tasks.head(st), now.optString("x")));
+                Tasks.replace(st, s, Llm.split(st, Tasks.head(st), now.optString("x")));
                 splitting = false;
                 sync();
                 if (!id.isEmpty()) announce();
@@ -148,28 +169,36 @@ public final class Link extends Service {
     }
 
     private void message(JSONObject env) {
-        String mid = env.optString("id");
+        JSONObject m;
+        try { m = new JSONObject(st.open(env.getString("message"))); } catch (Exception e) { return; }   // 解不开的消息不是配对设备发的
+        st.p.edit().putLong("since", env.optLong("time")).apply();
+        if (!m.optString("f").equals("c")) return;                     // 手表自己发的，跳过
+        String mid = m.optString("id");                                // 用消息自己的编号去重：中转站重发时，信封上的编号可能不同
         ArrayList<String> seen = new ArrayList<>(Arrays.asList(st.p.getString("seen", "").split(",")));
         if (seen.contains(mid)) return;
         seen.add(mid);
         while (seen.size() > 60) seen.remove(0);
-        st.p.edit().putString("seen", String.join(",", seen)).putLong("since", env.optLong("time")).apply();
+        st.p.edit().putString("seen", String.join(",", seen)).apply();
 
         try {
-            JSONObject m = new JSONObject(st.open(env.getString("message")));
-            if (!m.optString("f").equals("c")) return;                 // 手表自己发的，跳过
             String id = m.optString("id"), x = m.optString("x");
             if (!st.p.getBoolean("paired", false)) { st.p.edit().putBoolean("paired", true).apply(); changed.run(); }
             switch (m.optString("t")) {
                 case "hi":
-                    send(new JSONObject().put("t", "on").put("id", id).put("m", st.p.getString("model", "")));
+                    send(new JSONObject().put("t", "on").put("id", id).put("m", st.p.getString("model", "")).put("r", st.p.getInt("mrev", 0)));
                     if (m.optInt("rev", -1) != st.p.getInt("rev", 0)) sync();
+                    if (m.optInt("mrev", -1) != st.p.getInt("mrev", 0)) sendMem();
                     break;
                 case "say": if (!x.trim().isEmpty()) { st.push(id, x.trim()); state(id, "got", ""); announce(); } break;
-                case "plan": llm.execute(() -> {
+                case "plan": cpu.acquire(200000); llm.execute(() -> {
                     try {
                         boolean free = Tasks.head(st) == null;
-                        Tasks.add(st, Llm.plan(st.p, x));
+                        JSONObject o = Llm.plan(st, x);
+                        JSONArray got = o.optJSONArray("tasks");
+                        if (got == null || got.length() == 0) { state(id, "ask", o.getString("ask").trim()); return; }
+                        JSONArray keep = o.optJSONArray("remember");
+                        for (int k = 0; keep != null && k < keep.length() && k < 5; k++) st.learn(keep.optString(k));
+                        Tasks.add(st, got);
                         state(id, "ok", "");
                         sync();
                         if (free) announce();                          // 手上有任务时不打断，新任务排在后面
@@ -183,17 +212,22 @@ public final class Link extends Service {
                 case "stuck": stuck(m.optString("s"), id); break;
                 case "first": Tasks.first(st, x); sync(); announce(); break;
                 case "del": Tasks.remove(st, x); sync(); break;
+                case "mem":                                            // 改好的记忆，分成 n 份，收齐了才换
+                    if (!m.optString("g").equals(memId)) { memId = m.optString("g"); memIn.clear(); }
+                    memIn.put(m.optInt("k"), x);
+                    if (memIn.size() == m.optInt("n")) { st.setMem(String.join("", memIn.values())); memIn.clear(); sendMem(); }
+                    break;
                 case "pause": Tasks.pause(st, m.optBoolean("v")); sync(); break;
                 case "cfg":
                     SharedPreferences.Editor e = st.p.edit().putString("base", m.optString("base").trim()).putString("model", m.optString("model").trim());
                     if (!m.optString("key").isEmpty()) e.putString("key", m.optString("key").trim());
                     e.apply();
                     llm.execute(() -> {
-                        try { Llm.call(st.p, "只回一个字。", "好"); state(id, "ok", st.p.getString("model", "")); }
+                        try { Llm.call(st.p, "只回一个字。", "好", ""); state(id, "ok", st.p.getString("model", "")); }
                         catch (Exception ex) { state(id, "err", why(ex)); }
                     });
             }
-        } catch (Exception ignored) { }                                // 解不开的消息不是配对设备发的
+        } catch (Exception ignored) { }
     }
 
     private static String why(Exception e) {
