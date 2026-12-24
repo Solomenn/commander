@@ -45,6 +45,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 #in{display:block;width:100%;height:84px;resize:none;border:0;outline:0;background:none;color:var(--cyan);caret-color:var(--gold);font:inherit;font-size:24px;line-height:1.5;text-shadow:var(--glow);padding:10px 14px 4px}
 #in::placeholder{color:var(--cyan);opacity:1}
 #box .acts button{font-size:inherit;min-height:48px}
+#box #bFine{flex:0 0 64px;color:var(--gold)}
 #list,#plans{list-style:none;padding:0}
 #plans li{border-bottom:2px solid var(--line);padding:12px 0;overflow-wrap:anywhere}
 #plans .r{display:flex;align-items:center;gap:8px}#plans .r span{flex:1;min-width:0}#plans .run span{color:var(--dim)}#plans .run i{font-style:normal;color:var(--cyan)}#plans .err{color:var(--red)}
@@ -85,7 +86,7 @@ input{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;f
 <div style="position:relative"><p id="say" role="status"></p><button id="undo" hidden>撤回</button></div>
 <div id="box">
   <textarea id="in" maxlength="600" placeholder="_" aria-label="要做的事"></textarea>
-  <div class="acts"><button id="bSay">传令</button><button id="bPlan">纺织</button></div>
+  <div class="acts"><button id="bSay">传令</button><button id="bFine" aria-label="拆多细"></button><button id="bPlan">纺织</button></div>
 </div>
 <ul id="plans"></ul>
 <ul id="list"></ul>
@@ -185,7 +186,7 @@ function planRow(p){const li=el('li',p.err||p.ask?'':'run'),r=el('div','r');r.ap
   const del=icon('del','不拆了',()=>drop(p.id));
   if(p.err){const b=icon('again','再拆一次',()=>{drop(p.id);weave(p.x,p.say)});r.append(b,del);li.append(el('div','err',p.err))}
   else if(p.ask){r.append(del);const f=el('form'),i=el('input'),b=el('button','','答');b.type='submit';i.ariaLabel=p.ask;i.maxLength=200;f.append(i,b);
-    f.onsubmit=e=>{e.preventDefault();const a=i.value.trim();if(!a){i.focus();return}drop(p.id);weave(p.x,`${p.x}\n问：${p.ask}\n答：${a}`)};li.append(el('div','',p.ask),f)}
+    f.onsubmit=e=>{e.preventDefault();const a=i.value.trim();if(!a){i.focus();return}drop(p.id);weave(p.x,`${p.say||p.x}\n问：${p.ask}\n答：${a}`)};li.append(el('div','',p.ask),f)}
   else{const i=el('i','','_');r.append(i,icon('del','不拆了',()=>{drop(p.id);act({t:'drop',x:p.id}).catch(()=>{})}));if(!still){const t=setInterval(()=>{if(li.isConnected)i.textContent=Array.from({length:4},junk).join('');else clearInterval(t)},90)}}
   return li}
 const drop=id=>{plans=plans.filter(p=>p.id!=id);draw()};
@@ -222,7 +223,9 @@ function undo(o){const b=$('undo');clearTimeout(undoT);b.hidden=!o;if(!o)return;
 function view(){const b=structuredClone(base);pend.forEach(o=>OPS[o.t](b,o));tasks=b.tasks;paused=b.paused}
 function plan(){const x=$('in').value.trim();if(!x){$('in').focus();return}
   if(!mem.get('llm')){openCfg();after=plan;return}
-  fill('');weave(x)}
+  fill('');weave(x,`${x}\n粗细：${fine()}`)}
+const FINE=['粗','中','细'],fine=()=>mem.get('fine')||'中'; // 拆多细，点一下换一档，记住上次选的
+$('bFine').textContent=fine();$('bFine').onclick=()=>{mem.set('fine',FINE[(FINE.indexOf(fine())+1)%3]);$('bFine').textContent=fine()};
 async function issue(){const x=$('in').value.trim();if(!x){$('in').focus();return}
   fill('');try{const p=act({t:'say',id:sayId=newId(),x});tell('传令中……');await p}catch(e){if(!$('in').value)fill(x);tell(e.message,1)}}
 $('bPlan').onclick=plan;$('bSay').onclick=issue;
