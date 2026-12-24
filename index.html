@@ -51,7 +51,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 #plans .r{display:flex;align-items:center;gap:8px}#plans .r span{flex:1;min-width:0}#plans .run span{color:var(--dim)}#plans .run i{font-style:normal;color:var(--cyan)}#plans .err{color:var(--red)}
 #plans form{display:flex;gap:8px;margin-top:8px}#plans input{margin:0;flex:1;min-width:0;font-size:max(16px,var(--fs))}#plans form button{border:1px solid var(--gold);color:var(--gold);padding:0 14px;min-height:44px}
 #list>li{border-bottom:2px solid var(--line)}
-#list .t{display:flex;width:100%;gap:12px;align-items:center;min-height:52px;text-align:left}
+#list .w{display:flex;align-items:center}#list .grab{touch-action:none;cursor:grab;margin-left:-12px}#list .drag{position:relative;z-index:1;background:#02090C;box-shadow:0 0 14px #12B4DC80}#list .drag .grab{cursor:grabbing;color:var(--cyan)}#list.sorting li:not(.drag){transition:transform .15s}
+#list .t .b{flex:none;max-width:none}#list .t{display:flex;flex:1;min-width:0;gap:12px;align-items:center;min-height:52px;text-align:left}
 #list .t span{flex:1;min-width:0;overflow-wrap:anywhere}
 #list .t div{display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:45%;gap:3px}#list .t .b{width:8px;height:8px;border-width:1px}
 #list ol{position:relative;list-style:none;padding:0 0 8px;max-height:44vh;overflow:auto;overscroll-behavior:contain}#list ol button{display:block;width:100%;min-height:40px;padding:4px 0 4px 14px;text-align:left;color:var(--dim)}#list ol button:hover{color:var(--cyan)}#list ol .s button{padding-left:34px}
@@ -158,22 +159,35 @@ function term(){if(Date.now()<clearing)return;
   const k=paused?'合上双目':'谨遵指令之意';if(shown==k)return;shown=k;run++;
   const v=el('div');v.innerHTML=`<svg viewBox="0 0 27 24" aria-hidden="true"><path d="${FLOWER}"/></svg>`;const p=el('p','',`- ${k} -`);p.id='idle';$('view').replaceChildren(v,p)}
 
-const ICON={up:'<svg viewBox="0 0 24 24"><path d="M12 20V5M5 12l7-7 7 7"/></svg>',del:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+const ICON={grab:'<svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg>',del:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   play:'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
   again:'<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5M17 3v5h-5"/></svg>',
   pause:'<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>'};
 const icon=(n,l,f)=>{const b=el('button','ic');b.innerHTML=ICON[n];b.ariaLabel=b.title=l;b.onclick=f;return b};
+let dragging=false;
+/** 任务行左边的横条：按住上下拖，排到最前面的就是正在做的。键盘上用上下方向键 */
+function grab(li,id,from){const b=icon('grab','拖动排序');b.classList.add('grab');let y0=0,y=0,to=from,timer=0,rows=[],h=0;
+  const place=()=>{const dy=y+scrollY-y0;li.style.transform=`translateY(${dy}px)`;const mid=rows[from].top+rows[from].height/2+dy;
+      to=rows.filter((r,k)=>k!=from&&mid>r.top+r.height/2).length;
+      rows.forEach((r,k)=>{if(k!=from)r.li.style.transform=k>from&&k<=to?`translateY(${-h}px)`:k<from&&k>=to?`translateY(${h}px)`:''})},
+    end=ok=>{if(!dragging)return;dragging=false;clearInterval(timer);li.classList.remove('drag');$('list').classList.remove('sorting');if(ok&&to!=from)op({t:'move',x:id,to});else draw()};
+  b.onpointerdown=e=>{if(e.button)return;e.preventDefault();b.setPointerCapture(e.pointerId);dragging=true;to=from;y=e.clientY;y0=y+scrollY;
+    rows=[...$('list').children].map(l=>{const r=l.getBoundingClientRect();return {li:l,top:r.top+scrollY,height:r.height}});h=rows[from].height;li.classList.add('drag');$('list').classList.add('sorting');
+    timer=setInterval(()=>{const d=y<70?-10:y>innerHeight-70?10:0;if(d){const s=scrollY;scrollBy(0,d);if(s!=scrollY)place()}},16)}; // 拖到屏幕边上时页面跟着滚
+  b.onpointermove=e=>{if(dragging){y=e.clientY;place()}};b.onpointerup=()=>end(true);b.onpointercancel=()=>end(false);
+  b.onkeydown=e=>{const k=e.key=='ArrowUp'?from-1:e.key=='ArrowDown'?from+1:-1;if(k<0||k>=tasks.length)return;e.preventDefault();op({t:'move',x:id,to:k});$('list').querySelectorAll('.grab')[k]?.focus()};
+  return b}
 function draw(){term();drawPlans();
   $('pause').innerHTML=paused?ICON.play:ICON.pause;$('pause').ariaLabel=$('pause').title=paused?'睁开双目':'合上双目';$('pause').hidden=!tasks.length;
   const was=$('list').querySelector('ol'),y=was&&was.dataset.id==openId+tasks.find(t=>t.id==openId)?.i?was.scrollTop:-1;
-  $('list').replaceChildren(...tasks.map((t,n)=>{const li=el('li'),h=el('button','t'),b=el('div');b.append(...bar(t));h.append(el('span','',t.title),b);h.ariaExpanded=openId==t.id;
-    h.onclick=()=>{openId=openId==t.id?'':t.id;draw()};li.append(h);
+  if(!dragging)$('list').replaceChildren(...tasks.map((t,n)=>{const li=el('li'),h=el('button','t'),b=el('div');b.append(...bar(t));h.append(el('span','',t.title),b);h.ariaExpanded=openId==t.id;
+    h.onclick=()=>{openId=openId==t.id?'':t.id;draw()};const w=el('div','w');if(tasks.length>1)w.append(grab(li,t.id,n));w.append(h);li.append(w);
     if(openId==t.id){const ol=el('ol');ol.dataset.id=t.id+t.i;let g='';
       t.steps.forEach((x,k)=>{if(x.p&&x.p!=g){const r=el('li','g'),q=el('button','',x.px);q.onclick=()=>op({t:'join',x:t.id,s:x.p});r.append(q);ol.append(r)} // 点原来那一步：不要拆出来的几小步了，并回去
         g=x.p||'';
         const r=el('li',(k==t.i?'n':x.d?'d':'')+(x.p?' s':'')),q=el('button','',x.x);q.onclick=()=>{if(n||k!=t.i)op({t:'go',x:t.id,s:x.s})};r.append(q);ol.append(r)}); // 点哪一步就改做哪一步；点做过的就退回去
       const o=el('div','o');
-      if(n)o.append(icon('up','提前执行',()=>op({t:'first',x:t.id})));o.append(icon('del','废止',()=>{op({t:'del',x:t.id});undo({t:'undo',x:t.id,gone:{task:t,at:n}})}));li.append(ol,o)}
+      o.append(icon('del','废止',()=>{op({t:'del',x:t.id});undo({t:'undo',x:t.id,gone:{task:t,at:n}})}));li.append(ol,o)}
     return li}));
   const ol=$('list').querySelector('ol');if(ol){const now=ol.querySelector('.n');ol.scrollTop=y>=0?y:now?now.offsetTop-ol.offsetTop-40:0}
   mem.set('tasks',{...base,pend})}
@@ -209,6 +223,7 @@ const OPS={
   done(b,o){const t=b.tasks[0],x=t&&t.steps[t.i];if(!x||x.s!=o.s)return;const was=structuredClone(t);x.d=true;
     const g=t.steps.findIndex(y=>!y.d&&grp(y)==grp(x)),k=g<0?t.steps.findIndex(y=>!y.d):g;if(k<0){b.tasks.shift();b.gone={task:was,at:0}}else t.i=k}, // 先做完同一步拆出来的其他小步，再从头找第一个没做的
   first(b,o){b.paused=false;const k=b.tasks.findIndex(t=>t.id==o.x);if(k>0)b.tasks.unshift(...b.tasks.splice(k,1))},
+  move(b,o){const k=b.tasks.findIndex(t=>t.id==o.x),h=b.tasks[0];if(k<0)return;b.tasks.splice(o.to,0,...b.tasks.splice(k,1));if(b.tasks[0]!=h)b.paused=false},
   del(b,o){const k=b.tasks.findIndex(t=>t.id==o.x);if(k>=0)b.gone={task:b.tasks.splice(k,1)[0],at:k}},
   undo(b,o){const g=o.gone||b.gone;if(!g||g.task.id!=o.x||b.tasks.some(t=>t.id==o.x))return;b.tasks.splice(g.at,0,g.task);b.gone=null},
   join(b,o){const t=b.tasks.find(t=>t.id==o.x),l=t?t.steps.filter(x=>x.p==o.s):[];if(!l.length)return;t.i=t.steps.indexOf(l[0]);
