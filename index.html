@@ -50,7 +50,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 #plans .r{display:flex;align-items:center;gap:8px}#plans .r span{flex:1;min-width:0}#plans .run span{color:var(--dim)}#plans .run i{font-style:normal;color:var(--cyan)}#plans .err{color:var(--red)}
 #plans form{display:flex;gap:8px;margin-top:8px}#plans input{margin:0;flex:1;min-width:0;font-size:max(16px,var(--fs))}#plans form button{border:1px solid var(--gold);color:var(--gold);padding:0 14px;min-height:44px}
 #list>li{border-bottom:2px solid var(--line)}
-#list .t{display:flex;width:100%;gap:12px;align-items:center;min-height:52px;text-align:left}
+#list .w{display:flex;align-items:center}#list .t{display:flex;flex:1;min-width:0;gap:12px;align-items:center;min-height:52px;text-align:left}
 #list .t span{flex:1;min-width:0;overflow-wrap:anywhere}
 #list .t div{display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:45%;gap:3px}#list .t .b{width:8px;height:8px;border-width:1px}
 #list ol{position:relative;list-style:none;padding:0 0 8px;max-height:44vh;overflow:auto;overscroll-behavior:contain}#list ol button{display:block;width:100%;min-height:40px;padding:4px 0 4px 14px;text-align:left;color:var(--dim)}#list ol button:hover{color:var(--cyan)}#list ol .s button{padding-left:34px}
@@ -163,13 +163,12 @@ function draw(){term();drawPlans();
   $('pause').innerHTML=paused?ICON.play:ICON.pause;$('pause').ariaLabel=$('pause').title=paused?'睁开双目':'合上双目';$('pause').hidden=!tasks.length;
   const was=$('list').querySelector('ol'),y=was&&was.dataset.id==openId+tasks.find(t=>t.id==openId)?.i?was.scrollTop:-1;
   $('list').replaceChildren(...tasks.map((t,n)=>{const li=el('li'),h=el('button','t'),b=el('div');b.append(...bar(t));h.append(el('span','',t.title),b);h.ariaExpanded=openId==t.id;
-    h.onclick=()=>{openId=openId==t.id?'':t.id;draw()};li.append(h);
+    h.onclick=()=>{openId=openId==t.id?'':t.id;draw()};const w=el('div','w');w.append(h,icon('del','废止',()=>{op({t:'del',x:t.id});undo({t:'undo',x:t.id,gone:{task:t,at:n}})}));li.append(w);
     if(openId==t.id){const ol=el('ol');ol.dataset.id=t.id+t.i;let g='';
       t.steps.forEach((x,k)=>{if(x.p&&x.p!=g){const r=el('li','g'),q=el('button','',x.px);q.onclick=()=>op({t:'join',x:t.id,s:x.p});r.append(q);ol.append(r)} // 点原来那一步：不要拆出来的几小步了，并回去
         g=x.p||'';
         const r=el('li',(k==t.i?'n':x.d?'d':'')+(x.p?' s':'')),q=el('button','',x.x);q.onclick=()=>{if(n||k!=t.i)op({t:'go',x:t.id,s:x.s})};r.append(q);ol.append(r)}); // 点哪一步就改做哪一步；点做过的就退回去
-      const o=el('div','o');
-      if(n)o.append(icon('up','提前执行',()=>op({t:'first',x:t.id})));o.append(icon('del','废止',()=>{op({t:'del',x:t.id});undo({t:'undo',x:t.id,gone:{task:t,at:n}})}));li.append(ol,o)}
+      li.append(ol);if(n){const o=el('div','o');o.append(icon('up','提前执行',()=>op({t:'first',x:t.id})));li.append(o)}}
     return li}));
   const ol=$('list').querySelector('ol');if(ol){const now=ol.querySelector('.n');ol.scrollTop=y>=0?y:now?now.offsetTop-ol.offsetTop-40:0}
   mem.set('tasks',{...base,pend})}
