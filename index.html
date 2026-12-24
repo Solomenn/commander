@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="指令终端">
+<meta name="theme-color" content="#000000">
+<meta name="referrer" content="no-referrer">
+<title>指令终端</title>
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<style>
+@font-face{font-family:px;src:url(pixel.woff2) format('woff2');font-display:swap}
+:root{--bg:#000;--lcd:#02090C;--cyan:#D6FFFF;--gold:#7FE9FF;--dim:#6FA3AE;--line:#12323B;--red:#FF9C8C;--fs:16px;--glow:0 0 8px #12B4DC}
+@media (min-resolution:1.9dppx) and (max-resolution:2.1dppx){:root{--fs:18px}}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg);color:var(--cyan);font:var(--fs)/1.6 px,"PingFang SC","Noto Sans CJK SC",sans-serif;-webkit-font-smoothing:none;text-shadow:var(--glow);-webkit-text-size-adjust:100%}
+body{max-width:560px;min-height:100dvh;margin:auto;padding:max(20px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:14px}
+header{display:flex;align-items:center;gap:10px;min-height:44px}
+#dot{width:12px;height:12px;border:3px solid var(--dim);flex:none}
+#dot.on{background:var(--cyan);border-color:var(--cyan)}
+#say{flex:1;color:var(--dim);font-size:var(--fs);min-width:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.ic{width:44px;height:44px;display:grid;place-items:center;color:var(--dim)}
+.ic:hover{color:var(--cyan)}
+.ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;shape-rendering:crispEdges}
+#box{border:3px solid var(--cyan);background:var(--lcd);overflow:hidden;box-shadow:0 0 18px #12B4DC80,inset 0 0 18px #12B4DC40}
+#in{display:block;width:100%;height:172px;resize:none;border:0;outline:0;background:none;color:var(--cyan);caret-color:var(--gold);font-family:inherit;font-size:24px;line-height:1.5;text-shadow:var(--glow);padding:18px 18px 8px}
+.acts{display:flex;border-top:1px solid var(--line)}
+.acts button{flex:1;min-height:54px;color:var(--gold)}
+.acts button+button{border-left:1px solid var(--line)}
+.acts button:active{background:#0A2A33}
+#log{list-style:none;padding:0}
+#log li{padding:13px 0;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:baseline}
+#log p{flex:1;min-width:0;overflow-wrap:anywhere}
+#log .s{flex:none;font-size:var(--fs);color:var(--dim)}
+#log .read .s{color:var(--gold)} #log .wait p{color:var(--dim)} #log .err p,#log .err .s{color:var(--red)}
+dialog{margin:auto;width:min(460px,calc(100vw - 32px));border:3px solid var(--cyan);background:#02090C;box-shadow:0 0 18px #12B4DC80;color:var(--cyan);padding:20px}
+dialog::backdrop{background:#000b}
+label{display:block;font-size:var(--fs);color:var(--dim);margin-bottom:12px}
+input{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;font:inherit;color:var(--cyan);background:var(--lcd);border:1px solid var(--line);border-radius:0}
+#note{font-size:var(--fs);color:var(--dim);min-height:1.6em;margin:4px 0 8px;overflow-wrap:anywhere}
+#note.err{color:var(--red)}
+.row{display:flex;gap:10px}.row button{flex:1;min-height:46px;border:1px solid var(--line);border-radius:0}.row button:last-child{border-color:var(--gold);color:var(--gold)}
+#nokey{margin:auto 0;text-align:center;font-size:24px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<p id="nokey" hidden>用 iPhone 相机扫手表上的二维码，从那个链接进来。</p>
+<main id="app" hidden style="display:contents">
+<header>
+  <i id="dot"></i><span id="say" role="status"></span>
+  <button class="ic" id="copy" aria-label="复制配对链接，拿到另一台设备打开" title="复制配对链接，拿到另一台设备打开"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/></svg></button>
+  <button class="ic" id="gear" aria-label="LLM 接口设置" title="LLM 接口设置"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><rect x="13" y="4" width="6" height="6"/><rect x="5" y="14" width="6" height="6"/></svg></button>
+</header>
+<div id="box">
+  <textarea id="in" maxlength="400" aria-label="指令内容" autofocus></textarea>
+  <div class="acts"><button id="bAsk">让 LLM 写</button><button id="bSay">原样下达</button></div>
+</div>
+<ul id="log"></ul>
+</main>
+<dialog id="dlg"><form method="dialog">
+  <label>接口地址（OpenAI 兼容）<input id="base" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+  <label>模型名<input id="model" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+  <label>API Key<input id="key" type="password" autocomplete="off"></label>
+  <p id="note" role="status"></p>
+  <div class="row"><button type="submit" value="x">关闭</button><button type="button" id="save">保存并试一次</button></div>
+</form></dialog>
+<script>
+'use strict';
+const RELAY='https://ntfy.sh', $=i=>document.getElementById(i), enc=new TextEncoder(), dec=new TextDecoder();
+const mem={get(k,d){try{return JSON.parse(localStorage.getItem('px.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('px.'+k,JSON.stringify(v))}catch{}}};
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let secret=location.hash.slice(1), topic, key, log=[], cfgId='', online=false, helloT, es;
+
+const sha=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s)));
+const b64=u=>btoa(String.fromCharCode(...u)), ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function seal(o){const iv=crypto.getRandomValues(new Uint8Array(12));
+  const c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(o))));
+  const a=new Uint8Array(12+c.length);a.set(iv);a.set(c,12);return b64(a)}
+async function open_(s){const a=ub64(s);return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12)},key,a.slice(12))))}
+async function send(o){const body=await seal({f:'c',...o});
+  for(let k=0;;k++){const r=await fetch(`${RELAY}/${topic}`,{method:'POST',body});if(r.ok)return;
+    if(r.status!=429||k==4)throw Error(r.status==429?'中转服务限流，过几分钟再试':'中转服务返回 '+r.status);
+    await new Promise(f=>setTimeout(f,4000*(k+1)))}}
+const newId=()=>[...crypto.getRandomValues(new Uint8Array(5))].map(b=>b.toString(16).padStart(2,'0')).join('');
+
+const JUNK='!#$%&*+/<=>?@[]^{|}~0123456789ABCDEFGHKMNPRSTVXYZ', junk=()=>JUNK[Math.random()*JUNK.length|0];
+function decode(el,text){ // 乱码逐字变成正文
+  if(still){el.textContent=text;return}
+  const ch=[...text],lock=ch.map(()=>200+Math.random()*1100),t0=performance.now();
+  const step=()=>{if(!el.isConnected)return;const t=performance.now()-t0;el.textContent=ch.map((c,i)=>t>lock[i]||c==' '?c:junk()).join('');if(t<1300)setTimeout(step,45);else el.textContent=text};step()}
+function dissolve(){ // 输入框里的字散成乱码后消失
+  const el=$('in'),ch=[...el.value];el.value='';if(still||!ch.length)return;
+  const ghost=ch.map(()=>80+Math.random()*420),t0=performance.now();el.readOnly=true;
+  const step=()=>{const t=performance.now()-t0;if(t>520){el.value='';el.readOnly=false;return}el.value=ch.map((c,i)=>t>ghost[i]?'\u2002':junk()).join('');setTimeout(step,45)};step()}
+
+const WORD={send:'发送中',wait:'等手表',write:'LLM 在写',got:'已送达',read:'已看',err:'没成'};
+function draw(fresh){$('log').replaceChildren(...log.map(m=>{const li=document.createElement('li'),p=document.createElement('p'),s=document.createElement('span');
+  li.className={send:'wait',wait:'wait',write:'wait'}[m.s]||m.s;p.textContent=m.x||'（由 LLM 决定）';s.className='s';s.textContent=WORD[m.s];li.append(p,s);
+  if(m.id===fresh)queueMicrotask(()=>decode(p,m.x));return li}));mem.set('log',log)}
+
+async function issue(t){const x=$('in').value.trim();if(t=='say'&&!x){$('in').focus();return}
+  if(t=='ask'&&!mem.get('llm')){openCfg();return}
+  const m={id:newId(),t,x,s:'send'};log.unshift(m);log=log.slice(0,30);draw();dissolve();
+  try{await send({t,id:m.id,x});if(m.s=='send'){m.s=t=='ask'&&online?'write':'wait';draw()}}
+  catch(e){m.s='err';m.x=(x?x+' —— ':'')+(e.message||'网络不通');draw()}}
+
+function setOn(v){online=v;$('dot').className=v?'on':'';$('say').textContent=v?'':'手表没回应，指令会等它连上（12 小时内）'}
+async function hello(){clearTimeout(helloT);try{await send({t:'hi'});helloT=setTimeout(()=>setOn(false),9000)}catch(e){setOn(false);$('say').textContent='连不上中转服务 ntfy.sh'}}
+function listen(){es&&es.close();es=new EventSource(`${RELAY}/${topic}/sse?since=${mem.get('since')||'12h'}`);
+  const me=es;es.onerror=()=>{if(me===es&&es.readyState==2)setTimeout(()=>me===es&&listen(),5000)}; // 浏览器不再自动重连时，隔 5 秒重连
+  es.onmessage=async e=>{const v=JSON.parse(e.data);if(v.event&&v.event!='message')return;let m;try{m=await open_(v.message)}catch{return}
+    mem.set('since',v.time);
+    if(m.f=='c'){ // 另一台设备（iPhone 或 Mac）发的指令，也记到这里
+      if((m.t=='say'||m.t=='ask')&&!log.some(i=>i.id==m.id)){log.unshift({id:m.id,t:m.t,x:m.x,s:m.t=='ask'?'write':'wait'});log=log.slice(0,30);draw(m.id)}
+      return}
+    if(m.f!='w')return;
+    if(Date.now()/1000-v.time<60){clearTimeout(helloT);setOn(true)}
+    if(m.t=='on'){mem.set('llm',m.m||'');return}
+    if(m.t!='st')return;
+    if(m.id==cfgId){$('note').className=m.s=='err'?'err':'';$('note').textContent=m.s=='err'?m.x:'通了，正在用 '+m.x;if(m.s=='ok')mem.set('llm',m.x);return}
+    const it=log.find(i=>i.id==m.id);if(!it||it.s=='read'||it.s==m.s)return;
+    if(m.s=='got'){const n=it.x!=m.x;it.x=m.x;it.s='got';draw(n?it.id:0)}
+    else if(m.s=='read'){it.s='read';draw()}
+    else if(m.s=='err'){it.s='err';it.x=(it.x?it.x+' —— ':'')+m.x;draw()}}}
+
+function openCfg(){const c=mem.get('cfg',{base:'https://api.deepseek.com',model:'deepseek-flash'});$('base').value=c.base;$('model').value=c.model;$('key').value='';
+  $('key').placeholder=mem.get('llm')?'已保存在手表上，不改就留空':'';$('note').className='';$('note').textContent='';$('dlg').showModal()}
+$('save').onclick=async()=>{const base=$('base').value.trim(),model=$('model').value.trim(),k=$('key').value.trim();
+  if(!/^https?:\/\//.test(base)||!model){$('note').className='err';$('note').textContent='接口地址要以 http:// 或 https:// 开头，模型名不能空';return}
+  mem.set('cfg',{base,model});cfgId=newId();$('note').className='';$('note').textContent='手表正在试这个接口';
+  try{await send({t:'cfg',id:cfgId,base,model,key:k})}catch(e){$('note').className='err';$('note').textContent=e.message}};
+$('gear').onclick=openCfg;$('bSay').onclick=()=>issue('say');$('bAsk').onclick=()=>issue('ask');
+$('in').onkeydown=e=>{if(e.key=='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();issue(e.shiftKey?'ask':'say')}};
+$('copy').onclick=async()=>{const u=location.href.split('#')[0]+'#'+secret;try{await navigator.clipboard.writeText(u);$('say').textContent='配对链接已复制，别发给别人'}catch{prompt('复制这个配对链接',u)}setTimeout(()=>setOn(online),4000)};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&key){listen();hello()}});
+
+(async()=>{if(!/^[0-9a-f]{32}$/.test(secret))secret=mem.get('secret','');
+  if(!secret){$('nokey').hidden=false;return}
+  if(mem.get('secret')!=secret){['log','since','llm'].forEach(k=>mem.set(k,null));mem.set('secret',secret)}
+  if(location.hash.slice(1)!=secret)history.replaceState(null,'','#'+secret); // 留在地址里：添加到主屏幕或程序坞后还能认出配对
+  topic='px'+[...await sha('topic:'+secret)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,32);
+  key=await crypto.subtle.importKey('raw',await sha('enc:'+secret),'AES-GCM',false,['encrypt','decrypt']);
+  log=mem.get('log',[]);$('app').hidden=false;draw();listen();hello()})();
+addEventListener('hashchange',()=>location.reload());
+</script>
+</body>
+</html>

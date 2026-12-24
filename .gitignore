@@ -1,0 +1,4 @@
+sign.jks
+out/
+*.idsig
+.DS_Store
