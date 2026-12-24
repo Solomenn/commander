@@ -20,6 +20,7 @@ import java.util.concurrent.Executors;
 /** 一直连着中转服务，收 iPhone / Mac 发来的消息，再把结果发回去。 */
 public final class Link extends Service {
     static volatile boolean online;
+    static volatile String fail = "";                         // 手表上点“解读”没成的原因，画面显示一次后清空
     static volatile boolean splitting;                        // 正在让 LLM 把点了“解读”的一步拆小
     static volatile Runnable changed = () -> { };
 
@@ -103,7 +104,7 @@ public final class Link extends Service {
                 splitting = false;
                 sync();
                 if (!id.isEmpty()) announce();
-            } catch (Exception e) { state(id, "err", why(e)); }
+            } catch (Exception e) { if (id.isEmpty()) fail = why(e); state(id, "err", why(e)); }
             finally { splitting = false; changed.run(); }
         });
     }
@@ -161,7 +162,7 @@ public final class Link extends Service {
             if (!st.p.getBoolean("paired", false)) { st.p.edit().putBoolean("paired", true).apply(); changed.run(); }
             switch (m.optString("t")) {
                 case "hi":
-                    send(new JSONObject().put("t", "on").put("m", st.p.getString("model", "")));
+                    send(new JSONObject().put("t", "on").put("id", id).put("m", st.p.getString("model", "")));
                     if (m.optInt("rev", -1) != st.p.getInt("rev", 0)) sync();
                     break;
                 case "say": if (!x.trim().isEmpty()) { st.push(id, x.trim()); state(id, "got", ""); announce(); } break;

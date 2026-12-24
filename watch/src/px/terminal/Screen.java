@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.*;
 import android.os.SystemClock;
 import android.view.GestureDetector;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import io.nayuki.qrcodegen.QrCode;
@@ -65,6 +66,10 @@ final class Screen extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Random rnd = new Random();
     private int mode = IDLE;
+    private static final int HOLD = 700;                      // 按住多少毫秒才生效
+    private int held, hint;                                   // 正按着哪个按钮、哪个按钮在提示“按住”：0 没有，1 解读，2 履行
+    private long heldAt;
+    private final Runnable unlock = this::unlocked;
     private boolean showPair;
     private QrCode qr;
     private JSONObject step;                                  // 屏上显示的是哪一步；显示普通指令时是 null
@@ -83,7 +88,7 @@ final class Screen extends View {
         this.read = read;
         g = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
-            @Override public boolean onSingleTapUp(MotionEvent e) { tap(e.getX(), e.getY()); return true; }
+            @Override public boolean onSingleTapUp(MotionEvent e) { tap(); return true; }
             @Override public void onLongPress(MotionEvent e) {
                 showPair = true; mode = PAIR; invalidate();
             }
@@ -99,23 +104,72 @@ final class Screen extends View {
         invalidate();
     }
 
+    /**
+     * 执行一步时两个按钮是锁着的：按住 HOLD 毫秒才生效，防误触；轻碰只提示“按住”。
+     * 待机画面认长按（调出二维码）；其他地方按多久都算点一下。
+     */
     @Override public boolean onTouchEvent(MotionEvent e) {
-        // 待机画面、以及步骤正文上认长按（调出二维码）；其他地方按多久都算点一下
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN)
-            g.setIsLongpressEnabled(mode == IDLE || mode == TEXT && step != null && e.getY() < getHeight() * BOTTOM);
+        int a = e.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) {
+            if (mode == TEXT && step != null && t0 != 0 && SystemClock.uptimeMillis() - t0 >= BODY1 && e.getY() > getHeight() * BOTTOM) {
+                held = e.getX() < getWidth() / 2f ? 1 : 2;
+                heldAt = SystemClock.uptimeMillis();
+                hint = 0;
+                postDelayed(unlock, HOLD);
+                invalidate();
+                return true;
+            }
+            g.setIsLongpressEnabled(mode == IDLE);
+        } else if (held != 0) {
+            boolean out = e.getY() < getHeight() * (BOTTOM - .06f) || (e.getX() < getWidth() / 2f) != (held == 1);
+            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL || out) {
+                removeCallbacks(unlock);
+                if (a == MotionEvent.ACTION_UP) { hint = held; postDelayed(() -> { hint = 0; invalidate(); }, 900); }
+                held = 0;
+                invalidate();
+            }
+            return true;
+        }
         return g.onTouchEvent(e);
+    }
+
+    /** 按满了：1 解读，把这一步拆小；2 履行，这一步做完了 */
+    private void unlocked() {
+        int b = held;
+        held = 0;
+        if (b == 0 || mode != TEXT || step == null) return;
+        ((Main) getContext()).quiet();
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        if (b == 1) {
+            Link.act(getContext(), "stuck", step.optString("s"));
+            mode = WAIT;
+        } else {
+            Tasks.done(st, step.optString("s"));
+            Link.act(getContext(), "sync", "");
+            mode = CLEAR;
+            postDelayed(() -> { if (mode == CLEAR) open(); }, 900);
+        }
+        invalidate();
     }
 
     private static boolean same(JSONObject a, JSONObject b) { return a != null && b != null && a.optString("s").equals(b.optString("s")); }
 
     /** 按现在保存的东西决定显示哪种画面；正在看的普通指令不打断。 */
     void refresh() {
+        if (mode != TEXT) held = 0;
         if (mode == CLEAR) return;
         JSONObject now = Tasks.step(st);
         if (mode == WAIT) {
             if (Link.splitting) { invalidate(); return; }
             if (now != null && !same(now, step)) { open(); return; }        // 拆好了，直接破译新的一步
-        } else if (mode == TEXT && (step == null || same(now, step))) { invalidate(); return; }
+            if (!Link.fail.isEmpty()) {                       // 没拆成：说一次原因，点一下回到这一步
+                step = null;
+                curId = null;
+                begin("解读未成。" + Link.fail);
+                Link.fail = "";
+                return;
+            }
+        } else if (mode == TEXT && (step == null || same(now, step) && st.peek() == null)) { invalidate(); return; }
         if (st.peek() != null) mode = RECV;
         else if (showPair || !st.p.getBoolean("paired", false)) mode = PAIR;
         else if (now == null) mode = IDLE;
@@ -147,7 +201,7 @@ final class Screen extends View {
         begin("致... " + t.optString("who") + "，" + now.optString("x"));
     }
 
-    private void tap(float x, float y) {
+    private void tap() {
         switch (mode) {
             case RECV:
                 ((Main) getContext()).quiet();
@@ -156,19 +210,10 @@ final class Screen extends View {
             case TEXT:
                 if (SystemClock.uptimeMillis() - t0 < BODY1) { t0 = SystemClock.uptimeMillis() - BODY1 - 500; beep.stop(); invalidate(); return; }
                 if (step == null) { mode = IDLE; if (Tasks.step(st) != null) open(); else refresh(); return; }
-                if (y < getHeight() * BOTTOM) return;
-                ((Main) getContext()).quiet();
-                if (x < getWidth() / 2f) {                    // 解读：把这一步拆小
-                    Link.act(getContext(), "stuck", step.optString("s"));
-                    mode = WAIT;
-                    invalidate();
-                } else {                                      // 履行：这一步做完了
-                    Tasks.done(st, step.optString("s"));
-                    Link.act(getContext(), "sync", "");
-                    mode = CLEAR;
-                    invalidate();
-                    postDelayed(() -> { if (mode == CLEAR) open(); }, 900);
-                }
+                break;
+            case WAIT:                                        // 不等了：回到这一步；拆好以后会再通知
+                show(step);
+                t0 = SystemClock.uptimeMillis() - BODY1;
                 break;
             case IDLE:
                 String last = st.p.getString("last", "");
@@ -327,7 +372,9 @@ final class Screen extends View {
         JSONObject t = Tasks.head(st);
         if (t == null) return;
         int n = t.optJSONArray("steps").length(), at = t.optInt("i"), q = 12 * unit(), gap = 6 * unit();
-        float w = getWidth(), x = Math.round((w - n * q - (n - 1) * gap) / 2), y = Math.round(w * .095f);
+        float w = getWidth();
+        while (q > 3 && n * (q + gap) > w * .5f) { q--; gap = Math.max(2, q / 2); }    // 步数多时方块变小，不超出圆屏
+        float x = Math.round((w - n * q - (n - 1) * gap) / 2), y = Math.round(w * .095f);
         p.clearShadowLayer();
         p.setAntiAlias(false);
         for (int k = 0; k < n; k++, x += q + gap) {
@@ -337,17 +384,24 @@ final class Screen extends View {
             if (k == at) p.setShadowLayer(w * .022f, 0, 0, GLOW); else p.clearShadowLayer();
             c.drawRect(x, y, x + q, y + q, p);
         }
-        button(c, "解读", w * .34f, BODY);
-        button(c, "履行", w * .66f, INK);
+        button(c, 1, "解读", w * .34f, BODY);
+        button(c, 2, "履行", w * .66f, INK);
     }
 
-    private void button(Canvas c, String s, float x, int color) {
+    private void button(Canvas c, int id, String s, float x, int color) {
+        if (hint == id) s = "按住";
         font(36 * unit());
         p.setTextAlign(Paint.Align.CENTER);
         p.setColor(color);
         glow();
         float base = Math.round(getHeight() * .855f);
         c.drawText(s, Math.round(x), base, p);
+        if (held == id) {                                     // 按住时下面一条线从左往右填满
+            float w = 84 * unit(), k = Math.min(1, (SystemClock.uptimeMillis() - heldAt) / (float) HOLD);
+            c.drawRect(x - w / 2, base + 14 * unit(), x - w / 2 + w * k, base + 20 * unit(), p);
+            postInvalidateOnAnimation();
+        }
+        p.clearShadowLayer();
     }
 
     /** 屏幕底部的小点：亮 = 连着中转服务，空心 = 没连上 */
