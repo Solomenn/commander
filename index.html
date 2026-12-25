@@ -16,8 +16,14 @@
 @media (min-resolution:1.9dppx) and (max-resolution:2.1dppx){:root{--fs:18px}}
 *{box-sizing:border-box;margin:0}
 html{background:var(--bg);color:var(--cyan);font:var(--fs)/1.6 px,"PingFang SC","Noto Sans CJK SC",sans-serif;-webkit-font-smoothing:none;text-shadow:var(--glow);-webkit-text-size-adjust:100%}
-body{max-width:560px;min-height:100dvh;margin:auto;padding:max(20px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:14px}
-header{display:flex;align-items:center;gap:10px;min-height:44px}
+body{max-width:560px;position:relative;min-height:100dvh;margin:auto;padding:max(20px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:14px}
+#loom{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+#app{display:grid;gap:22px;align-items:start}#left,#right{min-width:0;display:flex;flex-direction:column;gap:14px}
+@media (min-width:980px){body{max-width:1160px;justify-content:center}#app.two{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:56px}#app:not(.two){width:560px;margin:0 auto}#app.two #right{max-height:calc(100dvh - 40px);overflow:auto;scrollbar-width:none;padding:0 4px}}
+header{display:flex;align-items:center;gap:6px;min-height:44px}
+/* 终端：机壳、屏、按键。四条错开的影子拼出缺角的像素边框 */
+#dev{margin:6px;padding:6px 14px 16px;background:#041317;box-shadow:0 -5px 0 #1C5A69,0 5px 0 #0D333D,-5px 0 0 #1C5A69,5px 0 0 #0D333D,0 0 40px #12B4DC26}
+@keyframes on{0%{clip-path:inset(49.5% 0 49.5% 0);filter:brightness(4)}45%{clip-path:inset(49.5% 0 49.5% 0);filter:brightness(4)}100%{clip-path:inset(-40px);filter:none}}
 #dot{width:12px;height:12px;border:3px solid var(--dim);flex:none}
 #dot.on{background:var(--cyan);border-color:var(--cyan)}
 .gap{flex:1}
@@ -27,39 +33,56 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px soli
 .ic{width:44px;height:44px;display:grid;place-items:center;color:var(--dim)}
 .ic:hover{color:var(--cyan)}
 .ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;shape-rendering:crispEdges}
-.lcd{border:3px solid var(--cyan);background:var(--lcd);box-shadow:0 0 18px #12B4DC80,inset 0 0 18px #12B4DC40}
-#term{height:min(330px,46dvh);display:flex;flex-direction:column;width:100%}
-#view{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;width:100%;overflow:auto;padding:12px 18px}
+.lcd{position:relative;background:var(--lcd);margin:4px;box-shadow:0 -4px 0 var(--cyan),0 4px 0 var(--cyan),-4px 0 0 var(--cyan),4px 0 0 var(--cyan),0 0 26px #12B4DC80,inset 0 0 26px #12B4DC38}
+.lcd::after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(#0000 0 2px,#0002 2px 4px)}
+#term{height:min(300px,37dvh);min-height:220px;display:flex;flex-direction:column;overflow:hidden;animation:on .5s steps(9)}
+#stepActs.keep[hidden]{display:flex!important;visibility:hidden}
+@media (min-width:980px){#app.two #term{height:min(430px,52dvh)}}
+#view{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;width:100%;overflow:auto;padding:14px 20px}
 #bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;min-height:12px}
 .b{width:12px;height:12px;border:2px solid #3E8C9C;flex:none}.b.d{background:#3E8C9C}.b.n{background:var(--cyan);border-color:var(--cyan);box-shadow:0 0 8px #12B4DC}
+#noise{position:absolute;inset:0;overflow:hidden;word-break:break-all;font-size:24px;line-height:30px;color:#3E8C9C}
+/* 指令到了：画面横着抖两下，一道亮线从上扫到下 */
+#term.hit #view{animation:jit .28s steps(1)}@keyframes jit{0%{transform:translateX(-9px)}25%{transform:translateX(7px)}50%{transform:translateX(-4px)}75%{transform:translateX(2px)}}
+#term.hit::before{content:'';position:absolute;left:0;right:0;top:-60px;height:60px;background:linear-gradient(#12B4DC00,#7FE9FF55);border-bottom:2px solid var(--cyan);animation:swp .62s linear}@keyframes swp{to{transform:translateY(560px)}}
 #txt{color:#7DF0F5;font-size:24px;line-height:1.5;overflow-wrap:anywhere;width:100%;text-indent:1em;margin:auto 0}
 #txt i{font-style:normal;animation:k 1.06s steps(1) infinite}@keyframes k{50%{opacity:0}}
-#view svg{width:108px;fill:var(--cyan);filter:drop-shadow(0 0 8px #12B4DC)}
-#idle{font-size:24px;text-align:center}#clear{font-size:48px;letter-spacing:2px;-webkit-text-stroke:1px}
+#view svg{width:135px;fill:var(--cyan);filter:drop-shadow(0 0 8px #12B4DC);animation:br 4.8s steps(12) infinite}@keyframes br{50%{filter:drop-shadow(0 0 20px #12B4DC);opacity:.78}}
+@keyframes st{0%{transform:scale(2.4);opacity:0}55%{transform:scale(.92);opacity:1}100%{transform:none}}
+#view .seal{width:81px;animation:st .34s steps(5) .1s both;align-self:flex-end;margin:0 4px 0 0}
+#idle{font-size:24px;text-align:center}#clear{font-size:48px;letter-spacing:2px;-webkit-text-stroke:1px;animation:st .24s steps(4) both}
 .acts{display:flex;border-top:2px solid var(--line)}
 .acts button{flex:1;min-height:56px;font-size:24px;color:#7DF0F5}
 .acts button+button{border-left:2px solid var(--line);color:var(--cyan)}
 .acts button:active{background-color:#0A2A33}
-#box{border:2px solid #3E8C9C;background:var(--lcd)}
-#box:focus-within{border-color:var(--cyan)}
+/* 终端下面的按键：按下去会陷进去 */
+#stepActs{border:0;gap:14px;margin:16px 0 4px}#stepActs button[hidden]{display:none}#stepActs button{border:0;min-height:54px;background:#082229;box-shadow:0 -3px 0 #2A7385,0 3px 0 #0F3B47,-3px 0 0 #2A7385,3px 0 0 #0F3B47,0 9px 0 #05181D}#stepActs button:hover{background:#0B2F39}#stepActs button:active{transform:translateY(5px);background:#0F4250;box-shadow:0 -3px 0 #2A7385,0 3px 0 #0F3B47,-3px 0 0 #2A7385,3px 0 0 #0F3B47,0 4px 0 #05181D}
+#box{--e:#2A7385;margin:3px;background:#02090CE6;box-shadow:0 -3px 0 var(--e),0 3px 0 var(--e),-3px 0 0 var(--e),3px 0 0 var(--e);transition:box-shadow .15s}
+#box:focus-within{--e:var(--cyan)}
 #in{display:block;width:100%;height:84px;resize:none;border:0;outline:0;background:none;color:var(--cyan);caret-color:var(--gold);font:inherit;font-size:24px;line-height:1.5;text-shadow:var(--glow);padding:10px 14px 4px}
 #in::placeholder{color:var(--cyan);opacity:1}
 #box .acts button{font-size:inherit;min-height:48px}
 #box #bFine{flex:0 0 64px;color:var(--gold)}
 #list,#plans{list-style:none;padding:0}
+#plans li.run{background:linear-gradient(90deg,#0000,#12B4DC2E,#0000) 0 0/40% 100% no-repeat;animation:sh 1.5s linear infinite}@keyframes sh{0%{background-position:-70% 0}100%{background-position:170% 0}}
 #plans li{border-bottom:2px solid var(--line);padding:12px 0;overflow-wrap:anywhere}
 #plans .r{display:flex;align-items:center;gap:8px}#plans .r span{flex:1;min-width:0}#plans .run span{color:var(--dim)}#plans .run i{font-style:normal;color:var(--cyan)}#plans .err{color:var(--red)}
 #plans form{display:flex;gap:8px;margin-top:8px}#plans input{margin:0;flex:1;min-width:0;font-size:max(16px,var(--fs))}#plans form button{border:1px solid var(--gold);color:var(--gold);padding:0 14px;min-height:44px}
-#list>li{border-bottom:2px solid var(--line)}
+#list>li{padding-bottom:12px}
+/* 每个任务是一条正在织的布：织好的一段是密的，没织的只有经线 */
+.rib{position:relative;height:8px;background:repeating-linear-gradient(90deg,#1B4C59 0 2px,#0000 2px 6px)}
+.rib b{position:absolute;inset:0 auto 0 0;background:conic-gradient(#7FE9FF 25%,#1C7F95 0 50%,#7FE9FF 0 75%,#1C7F95 0) 0 0/4px 4px;box-shadow:0 0 8px #12B4DC80}.rib b::after{content:'';position:absolute;right:-3px;top:-3px;width:3px;height:14px;background:var(--cyan);box-shadow:0 0 8px #12B4DC}
+#list>li:first-child .t{font-size:24px;min-height:60px}#list>li:not(:first-child) .t{color:#9CCBD3}#list>li:not(:first-child) .rib{opacity:.6}
 #list .w{display:flex;align-items:center}#list .grab{touch-action:none;cursor:grab;margin-left:-12px}#list .drag{position:relative;z-index:1;background:#02090C;box-shadow:0 0 14px #12B4DC80}#list .drag .grab{cursor:grabbing;color:var(--cyan)}#list.sorting li:not(.drag){transition:transform .15s}
 #list .t .b{flex:none;max-width:none}#list .t{display:flex;flex:1;min-width:0;gap:12px;align-items:center;min-height:52px;text-align:left}
-#list .t span{flex:1;min-width:0;overflow-wrap:anywhere}
+#list .t .num{flex:none;color:#7DF0F5}#list .t span{flex:1;min-width:0;overflow-wrap:anywhere}
 #list .t div{display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:45%;gap:3px}#list .t .b{width:8px;height:8px;border-width:1px}
 #list ol{position:relative;list-style:none;padding:0 0 8px;max-height:44vh;overflow:auto;overscroll-behavior:contain}#list ol button{display:block;width:100%;min-height:40px;padding:4px 0 4px 14px;text-align:left;color:var(--dim)}#list ol button:hover{color:var(--cyan)}#list ol .s button{padding-left:34px}
 #list ol .d button{opacity:.7;text-decoration:line-through}#list ol .n button{color:var(--cyan)}
 #list .o{display:flex;justify-content:flex-end}#undo{position:absolute;right:0;top:0;min-height:44px;margin-top:-10px;padding:0 4px;color:var(--gold)}
-dialog{margin:auto;width:min(460px,calc(100vw - 32px));border:3px solid var(--cyan);background:#02090C;box-shadow:0 0 18px #12B4DC80;color:var(--cyan);padding:20px}
-dialog::backdrop{background:#000b}
+dialog{margin:auto;width:min(480px,calc(100vw - 40px));border:0;background:#02090C;box-shadow:0 -4px 0 var(--cyan),0 4px 0 var(--cyan),-4px 0 0 var(--cyan),4px 0 0 var(--cyan),0 0 26px #12B4DC80;color:var(--cyan);padding:20px}
+dialog::backdrop{background:#000b}dialog[open]{animation:on .3s steps(7)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #mem{display:block;width:100%;height:min(320px,45vh);resize:none;margin-bottom:12px;padding:10px 12px;font:inherit;line-height:1.6;color:var(--cyan);background:var(--lcd);border:1px solid var(--line);border-radius:0}
 #words{height:min(560px,65vh);overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;margin-bottom:12px;outline:0}#words h2{font-size:inherit;font-weight:400;color:var(--gold);margin:0 0 4px}
 #mem::placeholder{color:var(--dim);opacity:1}
@@ -74,7 +97,10 @@ input{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;f
 </head>
 <body>
 <div id="nokey" hidden><svg viewBox="0 0 27 24" width="135" fill="#D6FFFF"><path d="M13 0h1v1h-1zM12 1h1v1h-1zM13 1h1v1h-1zM14 1h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM13 2h1v1h-1zM14 2h1v1h-1zM15 2h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM12 3h1v1h-1zM13 3h1v1h-1zM14 3h1v1h-1zM15 3h1v1h-1zM16 3h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM14 4h1v1h-1zM15 4h1v1h-1zM16 4h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM14 5h1v1h-1zM15 5h1v1h-1zM16 5h1v1h-1zM17 5h1v1h-1zM9 6h1v1h-1zM10 6h1v1h-1zM11 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM15 6h1v1h-1zM16 6h1v1h-1zM17 6h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM16 7h1v1h-1zM19 7h1v1h-1zM20 7h1v1h-1zM21 7h1v1h-1zM22 7h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM11 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM15 8h1v1h-1zM18 8h1v1h-1zM19 8h1v1h-1zM20 8h1v1h-1zM21 8h1v1h-1zM22 8h1v1h-1zM23 8h1v1h-1zM24 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM15 9h1v1h-1zM17 9h1v1h-1zM18 9h1v1h-1zM19 9h1v1h-1zM20 9h1v1h-1zM21 9h1v1h-1zM22 9h1v1h-1zM23 9h1v1h-1zM24 9h1v1h-1zM25 9h1v1h-1zM1 10h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM16 10h1v1h-1zM17 10h1v1h-1zM18 10h1v1h-1zM19 10h1v1h-1zM21 10h1v1h-1zM22 10h1v1h-1zM23 10h1v1h-1zM24 10h1v1h-1zM25 10h1v1h-1zM2 11h1v1h-1zM3 11h1v1h-1zM4 11h1v1h-1zM5 11h1v1h-1zM21 11h1v1h-1zM22 11h1v1h-1zM23 11h1v1h-1zM24 11h1v1h-1zM2 12h1v1h-1zM3 12h1v1h-1zM4 12h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1zM14 12h1v1h-1zM19 12h1v1h-1zM20 12h1v1h-1zM21 12h1v1h-1zM22 12h1v1h-1zM23 12h1v1h-1zM24 12h1v1h-1zM3 13h1v1h-1zM4 13h1v1h-1zM5 13h1v1h-1zM6 13h1v1h-1zM7 13h1v1h-1zM8 13h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1zM13 13h1v1h-1zM14 13h1v1h-1zM17 13h1v1h-1zM18 13h1v1h-1zM19 13h1v1h-1zM20 13h1v1h-1zM21 13h1v1h-1zM22 13h1v1h-1zM23 13h1v1h-1zM4 14h1v1h-1zM5 14h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM8 14h1v1h-1zM12 14h1v1h-1zM13 14h1v1h-1zM14 14h1v1h-1zM18 14h1v1h-1zM19 14h1v1h-1zM20 14h1v1h-1zM21 14h1v1h-1zM22 14h1v1h-1zM9 15h1v1h-1zM17 15h1v1h-1zM7 16h1v1h-1zM8 16h1v1h-1zM9 16h1v1h-1zM17 16h1v1h-1zM18 16h1v1h-1zM19 16h1v1h-1zM5 17h1v1h-1zM6 17h1v1h-1zM7 17h1v1h-1zM8 17h1v1h-1zM9 17h1v1h-1zM12 17h1v1h-1zM14 17h1v1h-1zM17 17h1v1h-1zM18 17h1v1h-1zM19 17h1v1h-1zM20 17h1v1h-1zM21 17h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM7 18h1v1h-1zM8 18h1v1h-1zM11 18h1v1h-1zM12 18h1v1h-1zM14 18h1v1h-1zM15 18h1v1h-1zM18 18h1v1h-1zM19 18h1v1h-1zM20 18h1v1h-1zM21 18h1v1h-1zM5 19h1v1h-1zM6 19h1v1h-1zM7 19h1v1h-1zM10 19h1v1h-1zM11 19h1v1h-1zM12 19h1v1h-1zM14 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM19 19h1v1h-1zM20 19h1v1h-1zM21 19h1v1h-1zM5 20h1v1h-1zM6 20h1v1h-1zM7 20h1v1h-1zM8 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM14 20h1v1h-1zM15 20h1v1h-1zM16 20h1v1h-1zM17 20h1v1h-1zM18 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM5 21h1v1h-1zM6 21h1v1h-1zM7 21h1v1h-1zM8 21h1v1h-1zM9 21h1v1h-1zM10 21h1v1h-1zM11 21h1v1h-1zM12 21h1v1h-1zM14 21h1v1h-1zM15 21h1v1h-1zM16 21h1v1h-1zM17 21h1v1h-1zM18 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM21 21h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM7 22h1v1h-1zM8 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM15 22h1v1h-1zM16 22h1v1h-1zM17 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM21 22h1v1h-1zM5 23h1v1h-1zM6 23h1v1h-1zM7 23h1v1h-1zM8 23h1v1h-1zM9 23h1v1h-1zM10 23h1v1h-1zM16 23h1v1h-1zM17 23h1v1h-1zM18 23h1v1h-1zM19 23h1v1h-1zM20 23h1v1h-1zM21 23h1v1h-1z"/></svg><p>- 扫描手表上的二维码 -</p></div>
-<main id="app" hidden style="display:contents">
+<canvas id="loom" aria-hidden="true"></canvas>
+<main id="app" hidden>
+<div id="left">
+<div id="dev">
 <header>
   <i id="dot" role="img"></i><span class="gap"></span>
   <button class="ic" id="pause" aria-label="暂停" title="暂停"></button>
@@ -83,14 +109,16 @@ input{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;f
   <button class="ic" id="copy" aria-label="复制配对链接" title="复制配对链接"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/></svg></button>
   <button class="ic" id="gear" aria-label="LLM 接口" title="LLM 接口"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><rect x="13" y="4" width="6" height="6"/><rect x="5" y="14" width="6" height="6"/></svg></button>
 </header>
-<section id="term" class="lcd"><div id="view" aria-live="polite"></div><div class="acts" id="stepActs" hidden><button id="bStuck">解读</button><button id="bDone">已执行</button><button id="bStop" hidden>作罢</button><button id="bGo" hidden>睁开双目</button></div></section>
+<section id="term" class="lcd"><div id="view" aria-live="polite"></div></section>
+<div class="acts" id="stepActs" hidden><button id="bStuck">解读</button><button id="bDone">已执行</button><button id="bStop" hidden>作罢</button><button id="bGo" hidden>睁开双目</button></div>
+</div>
 <div style="position:relative"><p id="say" role="status"></p><button id="undo" hidden>撤回</button></div>
 <div id="box">
   <textarea id="in" maxlength="600" placeholder="_" aria-label="要做的事"></textarea>
   <div class="acts"><button id="bSay">传令</button><button id="bFine" aria-label="拆多细"></button><button id="bPlan">纺织</button></div>
 </div>
-<ul id="plans"></ul>
-<ul id="list"></ul>
+</div>
+<div id="right"><ul id="plans"></ul><ul id="list"></ul></div>
 </main>
 <dialog id="dlg"><form method="dialog">
   <label>接口地址<input id="base" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
@@ -136,8 +164,9 @@ const cur=()=>paused||!tasks[0]?null:tasks[0].steps[tasks[0].i];
 // ---- 终端 ----
 const JUNK='!#$%&*+/<=>?@[]^{|}~0123456789ABCDEFGHKMNPRSTVXYZ', junk=()=>JUNK[Math.random()*JUNK.length|0];
 let run=0; // 每换一次画面加一，旧的动画自己停下
-function noise(){const me=++run,p=el('p');p.id='txt';$('view').replaceChildren(p);
-  const f=()=>{if(me!=run)return;p.textContent=Array.from({length:60},junk).join('');still||setTimeout(f,60)};f()}
+function noise(){const me=++run,p=el('div');p.id='noise';$('view').replaceChildren(p);
+  const n=Math.ceil($('view').clientWidth/12)*Math.ceil($('view').clientHeight/30+1),f=()=>{if(me!=run)return;p.textContent=Array.from({length:n},()=>Math.random()<.12?' ':junk()).join('');still||setTimeout(f,70)};f()}
+function hit(){const t=$('term');t.classList.remove('hit');void t.offsetWidth;t.classList.add('hit');loom.pulse()}
 function decode(p,text){const me=run,i=el('i','','_'),n=document.createTextNode('');p.replaceChildren(n,i);
   if(still){n.data=text;return}
   const ch=[...text],lock=ch.map(()=>250+Math.random()*1300),t0=performance.now();
@@ -145,17 +174,34 @@ function decode(p,text){const me=run,i=el('i','','_'),n=document.createTextNode(
 const grp=x=>x.p||x.s; // 点“解读”拆出来的几小步，和原来那一步合起来算 1 步
 function prog(t){const g=new Map();t.steps.forEach((x,k)=>{const v=k==t.i?' n':x.d?' d':'',w=g.get(grp(x))??v;g.set(grp(x),v==' n'||w==' n'?' n':v&&w)});const st=[...g.values()];return {n:st.length,done:st.filter(c=>c==' d').length,st}}
 function bar(t){const g=prog(t);return g.n>12?[el('span','',`${g.done+1}/${g.n}`)]:g.st.map(c=>el('div','b'+c))}
+let booted=false;
+/** 背景是织布机上的经线：平时微微震动；指令到了，亮点顺着线落下来；纺织时梭子来回穿 */
+const loom=(()=>{const c=$('loom'),x=c.getContext('2d'),GAP=18;let w=0,h=0,e=0,last=0,beads=[],raf=0;
+  const size=()=>{w=c.width=innerWidth;h=c.height=innerHeight;if(still)paint(0)};
+  const off=(k,y,t)=>Math.sin(y*.012+k*1.7+t*.0011)*(.5+e*3)+Math.sin(y*.05+k*.9+t*.021)*e*4;
+  function paint(t){x.clearRect(0,0,w,h);x.fillStyle='#12323B';const n=Math.ceil(w/GAP),STEP=e>.03?8:24;
+    for(let k=0;k<=n;k++){x.globalAlpha=k%4?.5:.95;for(let y=0;y<h;y+=STEP)x.fillRect(Math.round(k*GAP+off(k,y,t)),y,1,STEP)}
+    x.globalAlpha=1;for(const b of beads){x.fillStyle='#0E6E86';x.fillRect(Math.round(b.k*GAP+off(b.k,b.y,t))-1,b.y-70,2,70);x.fillStyle='#D6FFFF';x.fillRect(Math.round(b.k*GAP+off(b.k,b.y,t))-1,b.y-10,3,14)}
+    if(busy()){const T=1100,p=(t%T)/T,dir=(t/T|0)%2,X=(dir?1-p:p)*(w+160)-80,Y=h-(w<980?22:26);x.fillStyle='#1C7F95';for(let k=0;k<4;k++)x.fillRect(0,Y+9+k*5,w,1);x.fillRect(dir?X:0,Y,dir?w-X:X,1);x.fillStyle=w<980?'#2A7385':'#D6FFFF';x.fillRect(X-22,Y-3,44,7);x.fillRect(X-28,Y-1,56,3)}}
+  const busy=()=>!!wait||plans.some(p=>!p.ask&&!p.err);
+  function tick(t){raf=requestAnimationFrame(tick);const on=e>.03||beads.length||busy();if(t-last<(on?32:110))return;const d=Math.min(100,t-last);last=t;if(busy())e=Math.max(e,.22);
+    e*=Math.pow(.1,d/900);for(const b of beads)b.y+=b.v*d;beads=beads.filter(b=>b.y<h+80);paint(t)}
+  return {start(){size();addEventListener('resize',size);if(still)return;raf=requestAnimationFrame(tick);
+      document.addEventListener('visibilitychange',()=>{cancelAnimationFrame(raf);if(!document.hidden)raf=requestAnimationFrame(tick)})},
+    stir(v){e=Math.max(e,v)},
+    pulse(){e=Math.max(e,.8);if(still)return;const n=Math.ceil(w/GAP);for(let k=0;k<Math.min(14,n/2);k++)beads.push({k:Math.random()*n|0,y:-Math.random()*260,v:.9+Math.random()*.7})}}})();
 let clearing=0; // 显示 _CLEAR._ 到什么时候
 let fin=''; // 整件事做完的那句话，显示完 _CLEAR._ 后出现几秒
-function clear(done){clearing=Date.now()+900;shown='clear';run++;const p=el('p','','_CLEAR._');p.id='clear';$('view').replaceChildren(p);$('stepActs').hidden=true;setTimeout(draw,920);
+function clear(done){loom.stir(.7);$('stepActs').classList.add('keep');clearing=Date.now()+900;shown='clear';run++;const p=el('p','','_CLEAR._');p.id='clear';$('view').replaceChildren(p);$('stepActs').hidden=true;setTimeout(draw,920);
   if(done){const x=fin=`致... ${done.who}，“${done.title}”已执行。此乃指令之意。`;setTimeout(()=>{if(fin==x){fin='';draw()}},5500)}}
-function term(){if(Date.now()<clearing)return;
+function term(){$('stepActs').classList.toggle('keep',!!(tasks.length||fin||Date.now()<clearing)); // 按键暂时不能按时留着位置，下面的东西不跳
+  if(Date.now()<clearing)return;
   const c=cur(),busy=wait||!c&&!fin&&!paused&&plans.some(p=>p.got&&!p.ask&&!p.err);$('stepActs').hidden=!!fin||!(wait||!busy&&(c||paused&&tasks[0]));$('bStuck').hidden=$('bDone').hidden=!!wait||!c;$('bGo').hidden=!!wait||!!c;$('bStop').hidden=!wait;
-  if(fin){if(shown!=fin){shown=fin;run++;const p=el('p');p.id='txt';$('view').replaceChildren(p);decode(p,fin)}return}
+  if(fin){if(shown!=fin){shown=fin;run++;const p=el('p'),v=el('div');p.id='txt';p.style.marginBottom=0;v.style.cssText='display:contents';v.innerHTML=`<svg class="seal" viewBox="0 0 27 24" aria-hidden="true"><path d="${FLOWER}"/></svg>`;$('view').replaceChildren(p,v);loom.stir(1);decode(p,fin)}return}
   if(busy){if(shown!='wait'){shown='wait';noise()}return}
   if(c){if(shown==c.s)return;shown=c.s;run++;
     const b=el('div'),p=el('p');b.id='bar';b.append(...bar(tasks[0]));b.setAttribute('aria-label',`第 ${prog(tasks[0]).done+1} 步，共 ${prog(tasks[0]).n} 步`);p.id='txt';
-    $('view').replaceChildren(b,p);decode(p,`致... ${tasks[0].who}，${c.x}`);return}
+    $('view').replaceChildren(b,p);hit();decode(p,`致... ${tasks[0].who}，${c.x}`);return}
   const k=paused?'合上双目':'谨遵指令之意';if(shown==k)return;shown=k;run++;
   const v=el('div');v.innerHTML=`<svg viewBox="0 0 27 24" aria-hidden="true"><path d="${FLOWER}"/></svg>`;const p=el('p','',`- ${k} -`);p.id='idle';$('view').replaceChildren(v,p)}
 
@@ -177,11 +223,18 @@ function grab(li,id,from){const b=icon('grab','拖动排序');b.classList.add('g
   b.onpointermove=e=>{if(dragging){y=e.clientY;place()}};b.onpointerup=()=>end(true);b.onpointercancel=()=>end(false);
   b.onkeydown=e=>{const k=e.key=='ArrowUp'?from-1:e.key=='ArrowDown'?from+1:-1;if(k<0||k>=tasks.length)return;e.preventDefault();op({t:'move',x:id,to:k});$('list').querySelectorAll('.grab')[k]?.focus()};
   return b}
-function draw(){term();drawPlans();
+// ---- 任务列表的动画：换位置时滑过去，新任务从左往右织出来，进度往前织 ----
+const born=new Map(), wove=new Map(); let opened=0;
+/** 列表每次都重画，所以动画按开始的时刻接着放，不从头来 */
+function play(e,frames,ms,t0,easing){if(still)return;const t=performance.now()-t0;if(t>ms)return;const a=e.animate(frames,{duration:ms,easing,fill:'backwards'});a.currentTime=Math.max(0,t)}
+function ribbon(t){const g=prog(t),to=100*g.done/g.n,w=wove.get(t.id)||{from:to,to,t0:0},r=el('div','rib'),b=el('b');if(w.to!=to)Object.assign(w,{from:w.to,to,t0:performance.now()});wove.set(t.id,w);
+  b.style.width=to+'%';r.append(b);play(b,[{width:w.from+'%'},{width:to+'%'}],700,w.t0,'steps(14)');return r}
+function draw(){term();drawPlans();$('app').classList.toggle('two',!!(tasks.length+plans.length));
+  const tops=new Map([...$('list').children].map(l=>[l.dataset.id,l.getBoundingClientRect().top]));
   $('pause').innerHTML=paused?ICON.play:ICON.pause;$('pause').ariaLabel=$('pause').title=paused?'睁开双目':'合上双目';$('pause').hidden=!tasks.length;
   const was=$('list').querySelector('ol'),y=was&&was.dataset.id==openId+tasks.find(t=>t.id==openId)?.i?was.scrollTop:-1;
-  if(!dragging)$('list').replaceChildren(...tasks.map((t,n)=>{const li=el('li'),h=el('button','t'),b=el('div');b.append(...bar(t));h.append(el('span','',t.title),b);h.ariaExpanded=openId==t.id;
-    h.onclick=()=>{openId=openId==t.id?'':t.id;draw()};const w=el('div','w');if(tasks.length>1)w.append(grab(li,t.id,n));w.append(h);li.append(w);
+  if(!dragging)$('list').replaceChildren(...tasks.map((t,n)=>{const li=el('li'),h=el('button','t'),g=prog(t);li.dataset.id=t.id;h.append(el('span','',t.title),el('span','num',`${g.done+1}/${g.n}`));h.ariaExpanded=openId==t.id;
+    h.onclick=()=>{openId=openId==t.id?'':t.id;opened=performance.now();draw()};const w=el('div','w');if(tasks.length>1)w.append(grab(li,t.id,n));w.append(h);li.append(w,ribbon(t));
     if(openId==t.id){const ol=el('ol');ol.dataset.id=t.id+t.i;let g='';
       t.steps.forEach((x,k)=>{if(x.p&&x.p!=g){const r=el('li','g'),q=el('button','',x.px);q.onclick=()=>op({t:'join',x:t.id,s:x.p});r.append(q);ol.append(r)} // 点原来那一步：不要拆出来的几小步了，并回去
         g=x.p||'';
@@ -189,7 +242,11 @@ function draw(){term();drawPlans();
       const o=el('div','o');
       o.append(icon('del','废止',()=>{op({t:'del',x:t.id});undo({t:'undo',x:t.id,gone:{task:t,at:n}})}));li.append(ol,o)}
     return li}));
-  const ol=$('list').querySelector('ol');if(ol){const now=ol.querySelector('.n');ol.scrollTop=y>=0?y:now?now.offsetTop-ol.offsetTop-40:0}
+  if(!dragging){const now=performance.now();for(const l of $('list').children){const id=l.dataset.id,y=tops.get(id);if(!born.has(id))born.set(id,booted?now:0);
+      play(l,[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],520,born.get(id),'steps(16)');
+      const d=y==null?0:y-l.getBoundingClientRect().top;if(Math.abs(d)>1&&!still)l.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'})}}
+  const ol=$('list').querySelector('ol');if(ol){const now=ol.querySelector('.n');ol.scrollTop=y>=0?y:now?now.offsetTop-ol.offsetTop-40:0;
+    let k=0;for(const l of ol.children)if(l.offsetTop+l.offsetHeight>ol.scrollTop&&k<14)play(l,[{opacity:0,transform:'translateX(-14px)'},{opacity:1,transform:'none'}],160,opened+30*k++,'steps(5)')}
   mem.set('tasks',{...base,pend})}
 
 // ---- 正在拆的话：排在任务前面，LLM 的提问就在那一行里答 ----
@@ -319,7 +376,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&key){list
   const b=mem.get('mem');if(b){memory=b.memory;mrev=b.mrev}
   const m=mem.get('tasks');if(m&&m.tasks){base={tasks:fresh(m.tasks),rev:m.rev,paused:m.paused};pend=(m.pend||[]).filter(o=>Date.now()-o.at<432e5);view()}
   plans=mem.get('plans',[])||[];
-  $('app').hidden=false;draw();listen();hello()})();
+  $('app').hidden=false;draw();loom.start();booted=true;listen();hello()})();
 addEventListener('hashchange',()=>location.reload());
 </script>
 </body>
