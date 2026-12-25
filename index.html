@@ -24,9 +24,9 @@
 html{background:#000;color:var(--ivory);font:var(--fs)/1.6 px,"PingFang SC","Noto Sans CJK SC",sans-serif;-webkit-font-smoothing:none;-webkit-text-size-adjust:100%}
 body{max-width:540px;min-height:100dvh;margin:auto;padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));display:flex;flex-direction:column}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
-:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}input:focus-visible,textarea:focus-visible{outline:0}
 #loom{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
-#app{display:grid;gap:36px;align-items:start}#left,#right{min-width:0}
+#app{display:grid;gap:28px;align-items:start}#left,#right{min-width:0}
 .gap{flex:1}
 .ic{width:44px;height:44px;display:grid;place-items:center;color:var(--mute)}.ic:hover{color:var(--lit)}
 .ic svg,#dot svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;shape-rendering:crispEdges}
@@ -59,9 +59,9 @@ header{display:flex;align-items:center;min-height:44px;margin:0 -10px 0 0}
 #stepActs #bDone{flex:1.6;background:var(--ink);color:var(--lit)}#stepActs #bDone:hover{background:#34302A}#stepActs #bDone:active{background:var(--ivory);color:var(--ink)}
 
 /* ---- 写事情的地方：没有框，只有一条线 ---- */
-#mid{position:relative;height:36px;display:flex;align-items:center}#say{color:var(--mute);overflow-wrap:anywhere;flex:1}#say.err{color:var(--red)}
+#mid{position:relative;height:32px;margin:4px 0;display:flex;align-items:center}#say{color:var(--mute);overflow-wrap:anywhere;flex:1}#say.err{color:var(--red)}
 #undo{min-height:44px;color:var(--gold)}
-#in{display:block;width:100%;height:84px;resize:none;border:0;border-bottom:2px solid var(--hair);outline:0;border-radius:0;background:none;color:var(--lit);caret-color:var(--cyan);font:inherit;font-size:24px;line-height:1.5;padding:0 0 6px;transition:border-color .15s}
+#in{display:block;width:100%;height:48px;resize:none;border:0;border-bottom:2px solid var(--hair);outline:0;border-radius:0;background:none;color:var(--lit);caret-color:var(--cyan);font:inherit;font-size:24px;line-height:1.5;padding:0 0 6px;transition:border-color .15s}
 #in:focus{border-color:var(--ivory)}#in::placeholder{color:var(--mute);opacity:1}
 #box .acts{display:flex;align-items:center;margin-top:14px;gap:4px}
 #fine{display:flex;margin:0 auto 0 -9px}
@@ -81,7 +81,7 @@ header{display:flex;align-items:center;min-height:44px;margin:0 -10px 0 0}
 #plans form{display:flex;gap:12px;margin-top:8px}#plans input{flex:1;min-width:0}
 #list>li{padding-bottom:18px}
 #list .w{display:flex;align-items:center}
-#list .grab{touch-action:none;cursor:grab;width:32px;margin-left:-10px;color:#55513F}#list .grab:hover{color:var(--ivory)}
+#list .grab{touch-action:none;cursor:grab;width:32px;margin-left:-10px;color:#746F60}#list .grab:hover{color:var(--ivory)}
 #list .drag{position:relative;z-index:1;background:#12100B}#list .drag .grab{cursor:grabbing;color:var(--gold)}#list.sorting li:not(.drag){transition:transform .15s}
 #list .t{display:flex;flex:1;min-width:0;gap:12px;align-items:baseline;padding:10px 0;text-align:left;color:var(--mute)}#list .t:hover{color:var(--ivory)}
 #list .t span{flex:1;min-width:0;overflow-wrap:anywhere}#list .t .num{flex:none;color:#93804F}
@@ -99,6 +99,9 @@ dialog{margin:auto;width:min(440px,calc(100vw - 36px));max-height:calc(100dvh - 
 dialog::backdrop{background:#000C}dialog[open]{animation:on .3s steps(7)}
 .set{display:flex;align-items:center;min-height:48px}.set>span{flex:1;color:var(--mute)}.seg{display:flex}
 .seg button{min-width:52px;min-height:44px;color:#7F7A6B}.seg button:hover{color:var(--ivory)}.seg [aria-checked=true]{color:var(--lit);background:linear-gradient(var(--gold),var(--gold)) 50% calc(100% - 7px)/24px 2px no-repeat}
+@media (max-width:979px) and (max-height:760px){.two #term{height:30dvh;min-height:180px}}
+.own{height:36px;color:#5F5B4E}.own svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;shape-rendering:crispEdges}.own.on{color:var(--ivory)}.own.on .off{display:none}.own.on .face{fill:#19A9C9}
+#sets.none .set:not(.mine){opacity:.35}#sets.none .set:not(.mine) button{cursor:default}.set:not(.mine)+.mine{margin-top:14px;border-top:2px solid var(--hair);padding-top:10px}
 #sets:not(:empty){margin-bottom:18px;padding-bottom:18px;border-bottom:2px solid var(--hair)}
 label{display:block;color:var(--mute);margin-bottom:14px}
 input{display:block;width:100%;min-height:42px;padding:4px 0;font:inherit;font-size:max(16px,var(--fs));color:var(--lit);background:none;border:0;border-bottom:2px solid var(--hair);border-radius:0;outline:0;caret-color:var(--cyan)}input:focus{border-color:var(--ivory)}
@@ -125,7 +128,7 @@ input{display:block;width:100%;min-height:42px;padding:4px 0;font:inherit;font-s
   <i id="dot" role="img"><svg viewBox="0 0 24 24"><path d="M8 7V3h8v4M8 17v4h8v-4"/><path class="face" d="M7 7h10v10H7z"/><path class="off" d="M4 20L20 4"/></svg></i><span class="gap"></span>
   <button class="ic" id="pause" aria-label="暂停" title="暂停"></button>
   <button class="ic" id="book" aria-label="记忆" title="记忆"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 4v16M12 9h4M12 13h4"/></svg></button>
-  <button class="ic" id="eye" aria-label="提示词" title="提示词"><svg viewBox="0 0 24 24"><path d="M4 5h16v11h-9l-4 4v-4H4zM8 9h8M8 12h5"/></svg></button>
+  <button class="ic" id="eye" aria-label="提示词" title="提示词"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 9l3 3-3 3M13 15h4"/></svg></button>
   <button class="ic" id="copy" aria-label="复制配对链接" title="复制配对链接"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/></svg></button>
   <button class="ic" id="gear" aria-label="LLM 接口" title="LLM 接口"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><rect x="13" y="4" width="6" height="6"/><rect x="5" y="14" width="6" height="6"/></svg></button>
 </header>
@@ -286,14 +289,16 @@ const drop=id=>{plans=plans.filter(p=>p.id!=id);draw()};
 /** 交给 LLM 拆。x 是显示的原话，say 是真正发出去的（答过问题的带着问和答） */
 async function weave(x,say=x){const p={id:newId(),x,say,at:Date.now()};plans.push(p);draw();
   try{await act({t:'plan',id:p.id,x:say})}catch(e){p.err=e.message;draw()}}
-setInterval(()=>{let c=0;for(const p of plans)if(!p.err&&!p.ask&&(p.got?Date.now()-p.got>200000:Date.now()-p.at>432e5)){p.err=p.got?'LLM 没有回应':'终端未连上';c=1}if(c)draw()},5000);
+setInterval(()=>{let c=0;for(const p of plans)if(!p.err&&!p.ask&&(p.got?Date.now()-p.got>200000:Date.now()-p.at>432e5)){p.err=p.got?'LLM 没有回应':'手表未连上';c=1}if(c)draw()},5000);
 
 // ---- 发给手表 ----
+/** LLM 的报错换成看得懂、知道怎么办的话；认不出来的原样显示 */
+const plain=x=>/返回 40[13]/.test(x)?'API Key 不对，重填一次':/返回 402/.test(x)?'LLM 账户没有余额了，充值后再试':/返回 429/.test(x)?'LLM 太忙，过一分钟再试':/返回 (400|404)/.test(x)?'接口地址或模型名不对':/返回 5\d\d/.test(x)?'LLM 那边出错了，过一会儿再试':x;
 const tell=(x,bad)=>{$('say').textContent=x;$('say').className=bad?'err':''};
-const fill=x=>{const i=$('in');i.value=x;i.style.height='';if(x)i.style.height=Math.max(84,Math.min(300,i.scrollHeight))+'px'}; // 输入框随内容长高
+const fill=x=>{const i=$('in');i.value=x;i.style.height='';if(x)i.style.height=Math.max(48,Math.min(300,i.scrollHeight))+'px'}; // 输入框随内容长高
 /** 发一条消息；9 秒内手表没有任何回应就算没连上。发不出去时报错 */
 async function act(o){tell('');const m={id:newId(),...o};try{await send(m)}catch(e){throw e instanceof TypeError?Error('连不上中转站'):e}
-  clearTimeout(helloT);helloT=setTimeout(()=>{setOn(false);if(wait){wait='';draw()}tell('终端未连上',1)},9000);return m.id}
+  clearTimeout(helloT);helloT=setTimeout(()=>{setOn(false);if(wait){wait='';draw()}tell('手表未连上',1)},9000);return m.id}
 /** 改任务表的操作：先在这里生效，再发给手表；发不出去就退回 */
 async function op(o){const m={id:newId(),at:Date.now(),...o};pend.push(m);view();draw();
   try{await act({...o,id:m.id,gone:undefined})}catch(e){pend=pend.filter(p=>p!=m);view();draw();tell(e.message,1)}}
@@ -314,13 +319,13 @@ const OPS={
 const fresh=l=>{for(const t of l)if(!t.v){t.v=2;t.steps.forEach((x,k)=>{if(k<t.i)x.d=true})}return l};
 let undoT;
 /** 做完一步或废止以后，几秒内可以撤回 */
-function undo(o){const b=$('undo');clearTimeout(undoT);b.hidden=!o;if(!o)return;b.onclick=()=>{undo();fin='';op(o)};undoT=setTimeout(undo,8000)}
+function undo(o){const b=$('undo');clearTimeout(undoT);b.hidden=!o;if(!o)return;b.onclick=()=>{undo();fin='';op(o)};undoT=setTimeout(undo,20000)}
 function view(){const b=structuredClone(base);pend.forEach(o=>OPS[o.t](b,o));tasks=b.tasks;paused=b.paused;sets=b.set;if($('dlg').open)drawSets()}
 function plan(){const x=$('in').value.trim();if(!x){$('in').focus();return}
-  if(!mem.get('llm')){openCfg();after=plan;return}
+  if(!mem.get('llm')){openCfg(true);after=plan;return}
   fill('');weave(x,`${x}\n粗细：${fine()}`)}
 const FINE=['粗','中','细'],fine=()=>mem.get('fine')||'中'; // 拆多细，点一下换一档，记住上次选的
-function drawFine(){$('fine').replaceChildren(...FINE.map((x,k)=>{const b=el('button','w'+k);b.type='button';b.role='radio';b.ariaLabel=b.title=x;b.ariaChecked=x==fine();b.append(el('i'));b.onclick=()=>{mem.set('fine',x);drawFine();$('fine').children[k].focus()};return b}))}
+function drawFine(){$('fine').replaceChildren(...FINE.map((x,k)=>{const b=el('button','w'+k);b.type='button';b.role='radio';b.ariaLabel=b.title=x;b.ariaChecked=x==fine();b.append(el('i'));b.onclick=()=>{mem.set('fine',x);drawFine();tell(x);setTimeout(()=>{if($('say').textContent==x)tell('')},1500);$('fine').children[k].focus()};return b}))}
 drawFine();
 async function issue(){const x=$('in').value.trim();if(!x){$('in').focus();return}
   fill('');try{const p=act({t:'say',id:sayId=newId(),x});tell('传令中……');await p}catch(e){if(!$('in').value)fill(x);tell(e.message,1)}}
@@ -336,7 +341,7 @@ $('in').onkeydown=e=>{if(e.key=='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefaul
 
 // ---- 收手表的消息 ----
 function setOn(v){online=v;$('dot').className=v?'on':'';$('dot').ariaLabel=$('dot').title=v?'手表已连上':'手表未连上'}
-async function hello(){clearTimeout(helloT);try{hiId=newId();hiAt=Date.now();await send({t:'hi',id:hiId,rev:base.set?base.rev:-1,mrev});helloT=setTimeout(()=>{setOn(false);tell('终端无回应',1)},9000)}catch(e){setOn(false);tell('连不上中转站',1)}}
+async function hello(){clearTimeout(helloT);try{hiId=newId();hiAt=Date.now();await send({t:'hi',id:hiId,rev:base.set?base.rev:-1,mrev});helloT=setTimeout(()=>{setOn(false);tell('手表无回应',1)},9000)}catch(e){setOn(false);tell('连不上中转站',1)}}
 function listen(){since0=Date.now();es&&es.close();es=new EventSource(`${RELAY}/${topic}/sse?since=${mem.get('since')||'12h'}`);
   const me=es;es.onerror=()=>{if(me===es&&es.readyState==2)setTimeout(()=>me===es&&listen(),5000)}; // 浏览器不再自动重连时，隔 5 秒重连
   es.onmessage=e=>{line=line.then(()=>got(JSON.parse(e.data))).catch(()=>{})}}
@@ -362,31 +367,32 @@ async function handle(m){if(m.f!='w')return;
         if(!k||k.s!=c?.s)wait='';
         if(c&&c.s!=k?.s&&(n?prev(n,c):lastOne(o)))clear(!n&&o);draw()}return}
     if(m.t!='st')return;
-    if(m.id==cfgId){clearTimeout(cfgT);$('note').className=m.s=='err'?'err':'';$('note').textContent=m.s=='err'?m.x:'已接通 '+m.x;if(m.s=='ok'){mem.set('llm',m.x);if(after){const f=after;after=null;$('dlg').close();f()}}return}
+    if(m.id==cfgId){clearTimeout(cfgT);$('note').className=m.s=='err'?'err':'';$('note').textContent=m.s=='err'?plain(m.x):'已接通 '+m.x;if(m.s=='ok'){mem.set('llm',m.x);if(after){const f=after;after=null;$('dlg').close();f()}}return}
     const p=plans.find(p=>p.id==m.id);
-    if(p){if(m.s=='got')p.got=Date.now();else if(m.s=='ask')p.ask=m.x;else if(m.s=='err')p.err=m.x;else plans=plans.filter(q=>q!=p);draw();return}
-    if(m.s=='err'){if(m.id==wait){wait='';tell(m.x,1);draw()}}
+    if(p){if(m.s=='got')p.got=Date.now();else if(m.s=='ask')p.ask=m.x;else if(m.s=='err')p.err=plain(m.x);else plans=plans.filter(q=>q!=p);draw();return}
+    if(m.s=='err'){if(m.id==wait){wait='';tell(plain(m.x),1);draw()}}
     else if(m.id==sayId&&m.s!='ok'){tell(m.s=='read'?'指令已被接收':'指令已送达');if(m.s=='read')setTimeout(()=>{if($('say').textContent=='指令已被接收')tell('')},4000)}}
 
 let after=null,cfgT; // 接口通了以后接着做的事
-function openCfg(){after=null;const c=mem.get('cfg',{base:'https://api.deepseek.com',model:'deepseek-flash'});$('base').value=c.base;$('model').value=c.model;$('key').value='';
-  $('key').placeholder=mem.get('llm')?'••••••••':'';$('note').className='';$('note').textContent='';drawSets();$('dlg').showModal();if(mem.get('llm'))$('shut').focus();else $('key').focus()}
+function openCfg(need){after=null;$('sets').hidden=need===true;const c=mem.get('cfg',{base:'https://api.deepseek.com',model:'deepseek-flash'});$('base').value=c.base;$('model').value=c.model;$('key').value='';
+  $('key').placeholder=mem.get('llm')?'••••••••':'';$('note').className='';$('note').textContent='';drawSets();$('dlg').showModal();if(mem.get('llm')){$('shut').focus({preventScroll:true});$('dlg').scrollTop=0}else $('key').focus()}
 // 能调的：前四样存在手表上，点了手表马上照做；后两样只管这个页面
 const SETS=[['vib','震动',['关','轻','重'],[0,1,2]],['snd','声音',['关','开'],[0,1]],['nud','提醒',['关','1次','3次'],[0,1,3]],['lock','锁屏',['关','开'],[0,1]],['calm','动画',['关','开'],[1,0]],['big','字号',['中','大'],[0,1]]];
-function drawSets(){$('sets').replaceChildren(...SETS.filter(([k])=>k=='calm'||k=='big'||sets&&k in sets).map(([k,name,labels,vals])=>{const mine=k=='calm'||k=='big',now=mine?mem.get(k,0)||0:sets[k],r=el('div','set'),g=el('div','seg');r.role='radiogroup';r.ariaLabel=name;r.append(el('span','',name),g);
-  labels.forEach((x,n)=>{const b=el('button','',x);b.type='button';b.role='radio';b.ariaChecked=vals[n]==now;b.onclick=()=>{if(vals[n]==now)return;if(!mine){op({t:'set',k,v:vals[n]});return}mem.set(k,vals[n]);look();drawSets()};g.append(b)});return r}))}
+function drawSets(){const w=el('div','own');w.innerHTML=$('dot').innerHTML;w.classList.toggle('on',!TRY&&online);$('sets').classList.toggle('none',TRY);$('sets').replaceChildren(...(sets?[w]:[]),...SETS.filter(([k])=>k=='calm'||k=='big'||sets&&k in sets).map(([k,name,labels,vals])=>{const mine=k=='calm'||k=='big';const now=mine?mem.get(k,0)||0:sets[k],r=el('div',mine?'set mine':'set'),g=el('div','seg');r.role='radiogroup';r.ariaLabel=name;r.append(el('span','',name),g);
+  labels.forEach((x,n)=>{const b=el('button','',x);b.type='button';b.role='radio';b.ariaChecked=vals[n]==now;b.disabled=TRY&&!mine;b.onclick=()=>{if(vals[n]==now)return;if(!mine){op({t:'set',k,v:vals[n]});return}mem.set(k,vals[n]);look();drawSets()};g.append(b)});return r}))}
 function look(){still=calmOS||!!mem.get('calm',0);document.documentElement.classList.toggle('calm',still);document.documentElement.classList.toggle('big',!!mem.get('big',0))}
 $('shut').onclick=()=>$('dlg').close();
 $('dlg').querySelector('form').onsubmit=async e=>{e.preventDefault();const base=$('base').value.trim(),model=$('model').value.trim(),k=$('key').value.trim();
   if(!/^https?:\/\//.test(base)||!model){$('note').className='err';$('note').textContent='接口地址要以 http:// 或 https:// 开头，模型名不能空';return}
   mem.set('cfg',{base,model});cfgId=newId();$('note').className='';$('note').textContent='接通中……';
-  clearTimeout(cfgT);cfgT=setTimeout(()=>{$('note').className='err';$('note').textContent='终端无回应'},60000);
+  clearTimeout(cfgT);cfgT=setTimeout(()=>{$('note').className='err';$('note').textContent='手表无回应'},60000);
   try{await send({t:'cfg',id:cfgId,base,model,key:k})}catch(e){clearTimeout(cfgT);$('note').className='err';$('note').textContent=e instanceof TypeError?'连不上中转站':e.message}};
 $('gear').onclick=openCfg;
 // 看提示词：手表和试用页发给 LLM 的就是这三份文件
 $('eye').onclick=async()=>{const w=$('words');w.textContent='';$('seen').showModal();w.focus();
   try{for(const [n,t] of [['rule','每次都带'],['plan','纺织'],['split','解读']]){const r=await fetch(`watch/assets/${n}.txt`,{cache:'no-cache'});if(!r.ok)throw 0;const x=(await r.text()).trim();w.append(el('h2','',t),x+'\n\n')}}catch{w.textContent='读不到提示词'}};
 $('seenShut').onclick=()=>$('seen').close();
+for(const d of document.querySelectorAll('dialog')){let out=false;const far=e=>{const r=d.getBoundingClientRect();return e.target==d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};d.onpointerdown=e=>{out=far(e)};d.onclick=e=>{if(out&&far(e))d.close()}} // 点窗口外面就关；从里面拖选文字到外面松手不算
 async function sendMem(x){const c=[...x],g=newId(),n=Math.max(1,Math.ceil(c.length/600));for(let k=0;k<n;k++)await send({t:'mem',id:newId(),g,k,n,x:c.slice(k*600,k*600+600).join('')})} // 分成每份 600 字，中转站一条消息有上限
 $('book').onclick=()=>{$('mem').value=memory;$('memo').showModal();$('mem').focus()};
 $('memo').onclose=async()=>{const x=$('mem').value.trim();if(x==memory)return; // 怎么关上都算记下，按 Esc 也不丢
@@ -405,7 +411,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&key){list
   const b=mem.get('mem');if(b){memory=b.memory;mrev=b.mrev}
   const m=mem.get('tasks');if(m&&m.tasks){base={tasks:fresh(m.tasks),rev:m.rev,paused:m.paused,set:m.set};pend=(m.pend||[]).filter(o=>Date.now()-o.at<432e5);view()}
   plans=mem.get('plans',[])||[];
-  $('app').hidden=false;draw();loom.start();booted=true;listen();hello()})();
+  $('app').hidden=false;draw();loom.start();booted=true;listen();hello();if(matchMedia('(pointer:fine)').matches)$('in').focus()})();
 addEventListener('hashchange',()=>location.reload());
 </script>
 </body>
