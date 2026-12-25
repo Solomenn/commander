@@ -41,10 +41,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
 /* ---- 终端：在暗处，只被自己的屏照亮 ---- */
 #left{position:relative}#left::before{content:'';position:absolute;z-index:-1;left:-30%;right:-30%;top:-90px;height:640px;background:radial-gradient(closest-side,#12B4DC2B,#12B4DC00);animation:lamp 6s steps(20) infinite;pointer-events:none}@keyframes lamp{50%{opacity:.55}}@media (max-width:979px){#left::before{left:-18px;right:-18px}}
-#dev{color:var(--ink);background:radial-gradient(75% 62% at 50% 48%,#14120E00 55%,#14120E73),var(--brocade) 0 0/24px 12px repeat-x,var(--brocade) 0 100%/24px 12px repeat-x,var(--ivory);padding:16px 16px 28px;clip-path:polygon(0 4px,4px 4px,4px 0,calc(100% - 4px) 0,calc(100% - 4px) 4px,100% 4px,100% calc(100% - 4px),calc(100% - 4px) calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 4px),0 calc(100% - 4px))}
+#dev{position:relative;isolation:isolate;padding:16px 16px 28px;color:var(--ivory);background:#050506}#ink{position:absolute;z-index:-1;left:-14px;top:-16px;pointer-events:none}
 header{display:flex;align-items:center;min-height:44px;margin:0 -10px 0 0}
-#dev .ic{color:#77736699;color:#777366}#dev .ic:hover{color:var(--ink)}
-#dot{display:block;height:24px;color:#A19D8F}#dot .face{fill:none}#dot.on{color:var(--ink)}#dot.on .face{fill:#19A9C9}#dot.on .off{display:none}
+#dev .ic{color:var(--mute)}#dev .ic:hover{color:var(--lit)}
+#dot{display:block;height:24px;color:#5F5B4E}#dot .face{fill:none}#dot.on{color:var(--ivory)}#dot.on .face{fill:#19A9C9}#dot.on .off{display:none}
 #term{position:relative;height:min(300px,37dvh);min-height:220px;background:#02070A;color:#D6FFFF;text-shadow:var(--glow);display:flex;flex-direction:column;overflow:hidden;box-shadow:inset 0 0 0 2px var(--ink),inset 0 6px 0 #0008,inset 0 0 44px #12B4DC3D,0 0 30px #12B4DC66;animation:on .5s steps(9)}
 @keyframes on{0%,45%{clip-path:inset(49.5% 0);filter:brightness(4)}100%{clip-path:inset(0);filter:none}}
 #view{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;width:100%;overflow:auto;padding:18px 22px 30px}
@@ -59,12 +59,12 @@ header{display:flex;align-items:center;min-height:44px;margin:0 -10px 0 0}
 /* 指令到了：画面横着抖两下，一道亮线从上扫到下 */
 #term.hit #view{animation:jit .28s steps(1)}@keyframes jit{0%{transform:translateX(-9px)}25%{transform:translateX(7px)}50%{transform:translateX(-4px)}75%{transform:translateX(2px)}}
 #term.hit::before{content:'';position:absolute;left:0;right:0;top:-70px;height:60px;background:linear-gradient(#12B4DC00,#7FE9FF55);border-bottom:2px solid #D6FFFF;animation:swp .62s linear}@keyframes swp{to{transform:translateY(560px)}}
-/* 两个键和机壳是一整块，中间一道缝；主键是黑的 */
-#stepActs{display:flex;margin-top:14px;border:2px solid var(--ink)}
+/* 黑底细金框，主键的框和字更亮 */
+#stepActs{display:flex;gap:8px;margin-top:14px}
 #stepActs.keep[hidden]{display:flex!important;opacity:.28;pointer-events:none}
-#stepActs button{flex:1;min-height:52px;font-size:24px;line-height:1}
-#stepActs button:hover{background:#0000000F}#stepActs button:active{background:var(--ink);color:var(--ivory)}
-#stepActs #bDone{flex:1.6;background:var(--ink);color:var(--lit)}#stepActs #bDone:hover{background:#34302A}#stepActs #bDone:active{background:var(--ivory);color:var(--ink)}
+#stepActs button{flex:1;border:2px solid #5E4E2C;color:var(--shade);min-height:56px;font-size:24px;line-height:1}
+#stepActs button:hover{border-color:var(--gold);color:var(--lit)}#stepActs button:active{background:#F6EDA6;border-color:#F6EDA6;color:#050506}
+#stepActs #bDone{flex:1.6;border-color:#E9D68A;color:var(--lit)}#stepActs #bDone:hover{background:#E9D68A22}#stepActs #bDone:active{background:#F6EDA6;color:#050506}
 
 /* ---- 写事情的地方：没有框，只有一条线 ---- */
 #mid{position:relative;height:32px;margin:4px 0;display:flex;align-items:center}#say{color:var(--mute);overflow-wrap:anywhere;flex:1}#say.err{color:var(--red)}
@@ -132,7 +132,7 @@ input{display:block;width:100%;min-height:42px;padding:4px 0;font:inherit;font-s
 <canvas id="loom" aria-hidden="true"></canvas><canvas id="petals" aria-hidden="true"></canvas>
 <main id="app" hidden>
 <div id="left">
-<div id="dev">
+<div id="dev"><canvas id="ink" aria-hidden="true"></canvas>
 <header>
   <i id="dot" role="img"><svg viewBox="0 0 24 24"><path d="M8 7V3h8v4M8 17v4h8v-4"/><path class="face" d="M7 7h10v10H7z"/><path class="off" d="M4 20L20 4"/></svg></i><span class="gap"></span>
   <button class="ic" id="pause" aria-label="暂停" title="暂停"></button>
@@ -423,6 +423,16 @@ const petals=(()=>{const c=$('petals'),x=c.getContext('2d'),R=Math.random,S=48;l
   document.addEventListener('visibilitychange',()=>go());addEventListener('resize',()=>still&&rest());
   let first=true;
   return {grow(n){if(n==g){if(n)first=false;return}g=n;if(still){rest();return}if(first){first=false;seed();lamp=g*.045}go()}}})();
+/** 终端上下两条手绘的边，照边狱巴士战斗画面的画法：淡黄的线，粗细不匀，断断续续，微微发光 */
+{const c=$('ink'),x=c.getContext('2d'),v=$('dev');let was='';
+  const paint=()=>{const w=v.offsetWidth+28,h=v.offsetHeight+32,d=Math.min(3,devicePixelRatio||1);if(!v.offsetWidth||was==w+'x'+h+d)return;was=w+'x'+h+d;c.width=w*d;c.height=h*d;c.style.width=w+'px';c.style.height=h+'px';x.setTransform(d,0,0,d,0,0);
+    let n=7;const R=()=>(n=n*16807%2147483647)/2147483647; // 每次画出来都一样
+    const stroke=(x0,x1,y,thick,slope,al)=>{const up=[],low=[];let t=.4,o=0;for(let X=x0;X<x1;X+=3+R()*9){o+=(R()-.5)*1.1;o*=.9;t+=(R()-.42)*1.2;t=Math.max(.35,Math.min(thick,t));if(R()<.06)t=thick*(.8+R()*.7);if(R()<.07)t=.3;const e=Math.min(1,(X-x0)/16,(x1-X)/16),m=y+o+(X-x0)*slope;up.push([X,m-t*e*(.4+R()*.7)]);low.push([X,m+t*e*(.4+R()*.7)])}
+      x.globalAlpha=al;x.beginPath();up.concat(low.reverse()).forEach(([a,b],k)=>k?x.lineTo(a,b):x.moveTo(a,b));x.closePath();x.fill()};
+    x.fillStyle='#F6EDA6';x.shadowColor='#D9A93A';x.shadowBlur=9*d;
+    for(const [y,out] of [[16,-1],[h-16,1]]){stroke(1,w-1,y,3,0,1);stroke(1,w-1,y,1.4,0,1);for(let k=0;k<7;k++){const a=R()*w*.85,l=30+R()*w*.28;stroke(a,Math.min(w-2,a+l),y+out*(3+R()*6)*(R()<.75?1:-.7),R()<.3?1.8:.8,(R()-.5)*.012,.55+R()*.45)}}
+    x.globalAlpha=1};
+  new ResizeObserver(paint).observe(v)}
 let undoT;
 /** 做完一步或废止以后，几秒内可以撤回 */
 function undo(o){const b=$('undo');clearTimeout(undoT);b.hidden=!o;if(!o)return;b.onclick=()=>{undo();fin='';op(o)};undoT=setTimeout(undo,20000)}
