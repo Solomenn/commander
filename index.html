@@ -30,9 +30,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #fate{position:absolute;left:18px;right:18px;bottom:12px;display:flex;justify-content:space-between;line-height:1.2;color:#5DBBFF;text-shadow:0 0 8px #1E8BFF}#karma{color:#FF6A5E;text-shadow:0 0 8px #E0281E}
 #fate .up{animation:up .7s steps(9)}@keyframes up{0%{color:#FFF;transform:translateY(-10px) scale(1.5)}40%{color:#FFF}}#grace{transform-origin:0 100%}#karma{transform-origin:100% 100%}
 #fuse{position:absolute;left:2px;bottom:2px;height:2px;background:#4FA9B6}#fuse.near{background:#FF6A5E;box-shadow:0 0 8px #E0281E}
-#term.sin{animation:sin 1.5s steps(12)}@keyframes sin{0%,12%{box-shadow:inset 0 0 0 2px var(--ink),inset 0 0 120px #E0281ECC,0 0 60px #E0281E}100%{}}
-#term.sin::after{content:'';position:absolute;z-index:2;left:calc(50% - 2px);top:0;width:4px;height:100%;background:#FF3B2F;box-shadow:0 0 14px #E0281E;animation:cord 1.5s cubic-bezier(.2,0,.1,1) both}@keyframes cord{0%{transform:scaleY(0);transform-origin:0 0}30%{transform:scaleY(1);transform-origin:0 0}70%{transform:scaleY(1);opacity:1}100%{opacity:0}}
-#fx,#ring{position:absolute;inset:0;width:100%;height:100%}
+/* 花开着的时候，屏透出来的光偏蓝 */
+#term{transition:box-shadow .9s}#term.blue{box-shadow:inset 0 0 0 2px var(--ink),inset 0 6px 0 #0008,inset 0 0 60px #2F86FF66,0 0 40px #2F86FF99}
+/* 加业：机身被红绳往下一拽 */
+#dev.sin{animation:sin .9s cubic-bezier(.2,0,.1,1)}@keyframes sin{0%{transform:none}14%{transform:translateY(12px) rotate(-.5deg);filter:brightness(.4)}30%{transform:translateY(5px) rotate(.35deg)}48%{transform:translateY(9px) rotate(-.15deg)}100%{transform:none}}
+#fx,#petals{position:absolute;inset:0;width:100%;height:100%}
 #app{display:grid;gap:28px;align-items:start}#left,#right{min-width:0}
 .gap{flex:1}
 .ic{width:44px;height:44px;display:grid;place-items:center;color:var(--mute)}.ic:hover{color:var(--lit)}
@@ -142,7 +144,7 @@ input{display:block;width:100%;min-height:42px;padding:4px 0;font:inherit;font-s
   <button class="ic" id="copy" aria-label="复制配对链接" title="复制配对链接"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/></svg></button>
   <button class="ic" id="gear" aria-label="LLM 接口" title="LLM 接口"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><rect x="13" y="4" width="6" height="6"/><rect x="5" y="14" width="6" height="6"/></svg></button>
 </header>
-<section id="term"><canvas id="fx" aria-hidden="true"></canvas><canvas id="ring" aria-hidden="true"></canvas><div id="view" aria-live="polite"></div><div id="fate" hidden><span id="grace"></span><span id="karma"></span></div><i id="fuse" hidden></i></section>
+<section id="term"><canvas id="fx" aria-hidden="true"></canvas><canvas id="petals" aria-hidden="true"></canvas><div id="view" aria-live="polite"></div><div id="fate" hidden><span id="grace"></span><span id="karma"></span></div><i id="fuse" hidden></i></section>
 <div class="acts" id="stepActs" hidden><button id="bStuck">解读</button><button id="bDone">已执行</button><button id="bStop" hidden>作罢</button><button id="bGo" hidden>睁开双目</button></div>
 </div>
 <div id="mid"><p id="say" role="status"></p><button id="undo" hidden>撤回</button></div>
@@ -260,12 +262,12 @@ function prog(t){const g=new Map();t.steps.forEach((x,k)=>{const v=k==t.i?' n':x
 function bar(t){const g=prog(t);return g.n>12?[el('span','',`${g.done+1}/${g.n}`)]:g.st.map(c=>el('div','b'+c))}
 let booted=false;
 /** 背景是织布机上的经线：平时微微震动；指令到了，亮点顺着线落下来；纺织时梭子来回穿 */
-const loom=(()=>{const c=$('loom'),x=c.getContext('2d'),GAP=18;let w=0,h=0,e=0,last=0,beads=[],raf=0;
+const loom=(()=>{const c=$('loom'),x=c.getContext('2d'),GAP=18;let w=0,h=0,e=0,last=0,beads=[],raf=0,red=[];
   const size=()=>{w=c.width=innerWidth;h=c.height=innerHeight;if(still)paint(0)};
   const off=(k,y,t)=>Math.sin(y*.012+k*1.7+t*.0011)*(.5+e*3)+Math.sin(y*.05+k*.9+t*.021)*e*4;
   function paint(t){x.clearRect(0,0,w,h);x.fillStyle='#2E2B24';const n=Math.ceil(w/GAP),STEP=e>.03?8:24;
-    for(let k=0;k<=n;k++){x.globalAlpha=k%4?.5:.95;for(let y=0;y<h;y+=STEP)x.fillRect(Math.round(k*GAP+off(k,y,t)),y,1,STEP)}
-    x.globalAlpha=1;for(const b of beads){x.fillStyle='#0E6E86';x.fillRect(Math.round(b.k*GAP+off(b.k,b.y,t))-1,b.y-70,2,70);x.fillStyle='#D6FFFF';x.fillRect(Math.round(b.k*GAP+off(b.k,b.y,t))-1,b.y-10,3,14)}
+    for(let k=0;k<=n;k++){x.globalAlpha=k%4?.5:.95;const r=red.includes(k);x.fillStyle=r?'#C4281E':'#2E2B24';if(r)x.globalAlpha=.9;for(let y=0;y<h;y+=STEP)x.fillRect(Math.round(k*GAP+off(k,y,t)),y,r?2:1,STEP)}
+    x.globalAlpha=1;for(const b of beads){x.fillStyle=b.red?'#8E1A12':'#0E6E86';x.fillRect(Math.round(b.k*GAP+off(b.k,b.y,t))-1,b.y-70,2,70);x.fillStyle=b.red?'#FFC2BA':'#D6FFFF';x.fillRect(Math.round(b.k*GAP+off(b.k,b.y,t))-1,b.y-10,3,14)}
     if(busy()){const T=1100,p=(t%T)/T,dir=(t/T|0)%2,X=(dir?1-p:p)*(w+160)-80,Y=h-(w<980?22:26);x.fillStyle='#6F6A5C';for(let k=0;k<4;k++)x.fillRect(0,Y+9+k*5,w,1);x.fillRect(dir?X:0,Y,dir?w-X:X,1);x.fillStyle=w<980?'#8A6A34':'#DEDCD0';x.fillRect(X-22,Y-3,44,7);x.fillRect(X-28,Y-1,56,3)}}
   const busy=()=>!!wait||plans.some(p=>!p.ask&&!p.err);
   function tick(t){raf=requestAnimationFrame(tick);if(still){if(last!=-1){last=-1;e=0;beads=[];paint(0)}return}if(last==-1)last=t;const on=e>.03||beads.length||busy();if(t-last<(on?32:110))return;const d=Math.min(100,t-last);last=t;if(busy())e=Math.max(e,.22);
@@ -273,12 +275,16 @@ const loom=(()=>{const c=$('loom'),x=c.getContext('2d'),GAP=18;let w=0,h=0,e=0,l
   return {start(){size();addEventListener('resize',size);raf=requestAnimationFrame(tick);
       document.addEventListener('visibilitychange',()=>{cancelAnimationFrame(raf);if(!document.hidden)raf=requestAnimationFrame(tick)})},
     stir(v){e=Math.max(e,v)},
+    /** 业每 5 层，身后就有一根线变成红绳；散在各处 */
+    karma(k){const n=Math.min(20,Math.ceil(k/5));if(n==red.length)return;const m=Math.ceil(innerWidth/GAP),o=[];for(let j=0;o.length<Math.min(n,m)&&j<m*3;j++){const q=(j*7+3)%m;if(!o.includes(q))o.push(q)}red=o;paint(performance.now())},
+    /** 加业：红光顺着每根红绳落下来 */
+    sin(){e=1;if(!still)for(const k of red)for(let j=0;j<3;j++)beads.push({k,y:-j*150-Math.random()*60,v:1.1+Math.random()*.4,red:true})},
     pulse(){e=Math.max(e,.8);if(still)return;const n=Math.ceil(w/GAP);for(let k=0;k<Math.min(14,n/2);k++)beads.push({k:Math.random()*n|0,y:-Math.random()*260,v:.9+Math.random()*.7})}}})();
 let clearing=0; // 显示 _CLEAR._ 到什么时候
 let fin=''; // 整件事做完的那句话，显示完 _CLEAR._ 后出现几秒
 /** 点了已执行：旧字原地乱掉、消散 → 空一拍 → _CLEAR._ 从左到右逐字定住，亮一下 → 熄掉，下一条才来 */
 const CLEAR=1450;
-function clear(done){loom.stir(.7);snd.clear();setTimeout(()=>ring.hit(fate?.g||0),620);$('stepActs').classList.add('keep');fx.burst($('txt'));fx.set('quiet');
+function clear(done){loom.stir(.7);snd.clear();bloom.strike();setTimeout(()=>bloom.hit(fate?.g||0),560);$('stepActs').classList.add('keep');fx.burst($('txt'));fx.set('quiet');
   clearing=Date.now()+CLEAR;shown='clear';const me=++run,p=el('p'),X='_CLEAR._',t0=performance.now();p.id='clear';p.ariaLabel=X;$('view').replaceChildren(p);$('stepActs').hidden=true;setTimeout(draw,CLEAR+20);
   if(still)p.textContent=X;else{const f=()=>{if(me!=run)return;const t=performance.now()-t0-330,k=t/48|0;
     if(t>1020){p.textContent='\u00a0';return}
@@ -391,31 +397,39 @@ const grace=(b,by)=>{if(b.fate)b.fate.g=Math.max(0,Math.min(9,b.fate.g+by))};
 /** 每满 30 分钟没做完，业加 5 层。加护满 9 层时不加，同一步最多加 4 次 */
 function fateKarma(b,now){let hit=fateTrack(b,now);const f=b.fate;while(f&&f.step&&f.n<4&&now>=f.at+HALF*(f.n+1)){f.n++;hit=true;if(f.g<9)f.k=Math.min(100,f.k+5)}return hit}
 let fate=null,seenG=null,seenK=null;
-function drawFate(){const f=fate;$('fate').hidden=!f||!(f.g||f.k||tasks.length);if(!f){$('fuse').hidden=true;ring.hold(false);return}
+function drawFate(){const f=fate;$('fate').hidden=!f||!(f.g||f.k||tasks.length);if(!f){$('fuse').hidden=true;bloom.hold(false);loom.karma(0);return}
   const put=(e,x,up)=>{e.textContent=x;if(up){e.classList.remove('up');void e.offsetWidth;e.classList.add('up')}};
   if(f.g!=seenG){const up=seenG!=null&&f.g>seenG,wait=clearing-Date.now()-450;if(up&&wait>0){setTimeout(drawFate,wait+10)}else{seenG=f.g;put($('grace'),`加护 ${f.g}`,up)}}
-  if(f.k!=seenK){const up=seenK!=null&&f.k>seenK;seenK=f.k;put($('karma'),f.k?`业 ${f.k}`:'',up);if(up){const t=$('term');t.classList.remove('sin');void t.offsetWidth;t.classList.add('sin');setTimeout(()=>t.classList.remove('sin'),1500);loom.stir(1);snd.karma()}}
-  ring.hold(seenG>=9);
+  if(f.k!=seenK){const up=seenK!=null&&f.k>seenK;seenK=f.k;put($('karma'),f.k?`业 ${f.k}`:'',up);if(up){const t=$('dev');t.classList.remove('sin');void t.offsetWidth;t.classList.add('sin');setTimeout(()=>t.classList.remove('sin'),950);loom.sin();snd.karma()}}
+  bloom.hold(seenG>=9);loom.karma(f.k);
   const left=f.step&&f.n<4?1-(Date.now()-f.at-HALF*f.n)/HALF:0,u=$('fuse');u.hidden=!(left>0);u.style.width=`calc((100% - 4px)*${Math.min(1,left).toFixed(4)})`;u.classList.toggle('near',left<1/6)}
 setInterval(()=>{if(!document.hidden)drawFate()},5000);
-/** 加护的蓝光，照里恩脚下那圈画：很多细光丝绕成一个扁椭圆，不停地转。做完一步亮一次，加护每满 3 层更密更亮；满 9 层一直亮着，还有蓝色花升起 */
-const FIVE=new Path2D();for(let k=0;k<5;k++){const p=new Path2D('M0 0C.62-.3.5-.8 0-1C-.5-.8-.62-.3 0 0Z');FIVE.addPath(p,new DOMMatrix().rotate(k*72))}
-const ring=(()=>{const c=$('ring'),x=c.getContext('2d'),R=Math.random,silk=Array.from({length:44},()=>({r:.6+R()*.5,q:.75+R()*.5,tilt:(R()-.5)*.16,dy:(R()-.5)*.5,at:R()*6.3,v:1.3+R()*1.9,len:1.6+R()*3,w:.5+R()*1.1,l:.35+R()*.65}));
-  let W=0,H=0,up=0,held=false,since=-1e9,amp=0,last=0,raf=0,bits=[],owe=0;
-  const size=()=>{const b=$('term').getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);if(b.width!=W||b.height!=H){W=b.width;H=b.height;c.width=Math.round(W*d);c.height=Math.round(H*d);x.setTransform(d,0,0,d,0,0)}};
-  function paint(t,d){size();x.clearRect(0,0,W,H);const age=(t-since)/1000,hit=age<2.4?Math.min(1,age/.18)*Math.min(1,(2.4-age)/1.2):0,goal=Math.max(held?.62:0,hit*(.55+up*.15));amp+=(goal-amp)*Math.min(1,d*9);
-    const n=held?44:12+up*9,X=W/2,Y=H*.8,rx=Math.min(W*.44,250),ry=Math.min(rx*.17,H*.13),fast=1+2.2*hit;
-    x.globalCompositeOperation='lighter';x.lineCap='round';
-    const glow=x.createRadialGradient(0,0,0,0,0,1);glow.addColorStop(0,'#2F7BFF66');glow.addColorStop(1,'#1E5BFF00');x.save();x.translate(X,Y);x.scale(rx*1.05,ry*1.9);x.globalAlpha=amp;x.fillStyle=glow;x.fillRect(-1,-1,2,2);x.restore();
-    for(let k=0;k<n;k++){const s=silk[k];s.at+=s.v*fast*d;const a=rx*s.r,b=ry*s.q,ct=Math.cos(s.tilt),st=Math.sin(s.tilt),N=22;let px,py;
-      for(let j=0;j<=N;j++){const g=s.at-s.len*(1-j/N),u=Math.cos(g)*a,v=Math.sin(g)*b,qx=X+u*ct-v*st,qy=Y+s.dy*ry+u*st+v*ct;if(j){const h=j/N,front=.55+.45*Math.sin(g);x.globalAlpha=amp*s.l*h*h*front;x.strokeStyle=h>.8?'#E4F3FF':h>.45?'#8CC4FF':'#3D7BFF';x.lineWidth=s.w*(.5+h*.8);x.beginPath();x.moveTo(px,py);x.lineTo(qx,qy);x.stroke()}px=qx;py=qy}}
-    const ray=x.createLinearGradient(X-rx*1.1,0,X+rx*1.1,0);ray.addColorStop(0,'#2F7BFF00');ray.addColorStop(.5,'#BFE0FF');ray.addColorStop(1,'#2F7BFF00');x.fillStyle=ray;x.globalAlpha=amp*.7;x.fillRect(X-rx*1.1,Y-ry*.35,rx*2.2,1.2);
-    owe+=d*(hit>.2?10+up*7:held?3.2:0);while(owe>1){owe--;const g=R()*6.3,m=.4+R()*.7,fl=held&&R()<.55;bits.push({x:X+Math.cos(g)*rx*m,y:Y+Math.sin(g)*ry*m,v:14+R()*26+hit*50,w:R()*6,z:fl?5+R()*6:1+R()*1.6,fl,r:R()*6,s:(R()-.5)*1.6,a:0,life:1.6+R()*1.9,c:R()<.5?'#4DA3FF':'#A9D6FF'})}
-    for(const p of bits){p.a+=d;p.y-=p.v*d;p.r+=p.s*d;const q=p.a/p.life;x.save();x.translate(p.x+Math.sin(p.a*1.7+p.w)*7,p.y);x.globalAlpha=Math.max(0,Math.min(1,q*5)*(1-q))*.95;if(p.fl){x.globalCompositeOperation='source-over';x.rotate(p.r);x.scale(p.z,p.z);x.shadowColor='#2F8BFF';x.shadowBlur=10;x.fillStyle='#3F9BFF';x.fill(FIVE);x.shadowBlur=0;x.fillStyle='#E4F3FF';x.beginPath();x.arc(0,0,.17,0,7);x.fill()}else{x.rotate(.785);x.fillStyle=p.c;x.fillRect(-p.z,-p.z,p.z*2,p.z*2)}x.restore()}
-    bits=bits.filter(p=>p.a<p.life);x.globalCompositeOperation='source-over';x.globalAlpha=1}
-  function tick(t){raf=0;if(document.hidden||still)return;const d=Math.min(.05,(t-last)/1000);if(t-last>=(t-since<2600?0:30)){last=t;paint(t,d)}if(held||amp>.004||bits.length||t-since<2600)raf=requestAnimationFrame(tick);else x.clearRect(0,0,W,H)}
-  const go=()=>{if(!raf&&!still){last=performance.now();raf=requestAnimationFrame(tick)}};document.addEventListener('visibilitychange',()=>held&&go());
-  return {hit(g){up=g/3|0;since=performance.now();go()},hold(v){if(v==held)return;held=v;if(still){amp=v?.62:0;paint(1e9,0);return}go()}}})();
+/** 得到加护：终端里浮出浅浅的蓝花，带着光。亮一个光点 → 花瓣一片接一片展开，由亮变淡 → 花瓣一片片松开，飘散成光点。
+    加护每满 3 层多开几朵；满 9 层，花一直这样开开落落 */
+const bloom=(()=>{const c=$('petals'),x=c.getContext('2d'),R=Math.random,S=96;let W=0,H=0,fs=[],hits=[],held=false,raf=0,last=0,next=0,side=0;
+  const leaf=(i,o)=>{const k=document.createElement('canvas');k.width=k.height=S*2;const q=k.getContext('2d'),g=q.createLinearGradient(0,0,0,-S*.8);g.addColorStop(0,i);g.addColorStop(1,o);q.translate(S,S*1.5);q.shadowColor='#3D9BFF';q.shadowBlur=22;q.fillStyle=g;q.scale(1,1);q.fill(new Path2D(`M0 0C${S*.42}-${S*.3} ${S*.34}-${S*.72} 0-${S}C-${S*.34}-${S*.72}-${S*.42}-${S*.3} 0 0Z`));return k},soft=leaf('#D9F1FF','#3F93FF'),hot=leaf('#FFFFFF','#BFEBFF');
+  const size=()=>{const b=$('term'),d=Math.min(2,devicePixelRatio||1),w=b.clientWidth,h=b.clientHeight;if(w==W&&h==H)return;W=w;H=h;c.width=Math.round(W*d);c.height=Math.round(H*d);x.setTransform(d,0,0,d,0,0)};
+  const cut=v=>Math.max(0,Math.min(1,v)),out=v=>{v=cut(v)-1;return 1+2.2*v*v*v+1.2*v*v};
+  function one(p,age){const gone=cut((age-p.life)/1.2),flash=cut(1-age/.75),r=p.r;
+    const g=x.createRadialGradient(p.x,p.y,0,p.x,p.y,r*1.5);g.addColorStop(0,'#8CCBFF');g.addColorStop(.35,'#2F86FF66');g.addColorStop(1,'#2F86FF00');x.globalAlpha=cut(age/.12)*(.22+.6*flash)*(1-gone)*p.a*1.6;x.fillStyle=g;x.fillRect(p.x-r*1.5,p.y-r*1.5,r*3,r*3);
+    for(let k=0;k<5;k++){const e=out((age-.14-k*.085)/.6),q=cut((age-p.life-k*.16)/1.3);if(e<=0||q>=1)continue;const an=p.turn+k*1.2566-(1-Math.min(1,e))*1.1+Math.sin(age*.8+p.turn)*.04,z=r*e*(1-q*.6)/S;
+      x.save();x.translate(p.x+Math.sin(an)*r*q*.9+Math.sin(q*5+k)*r*.16*q,p.y-Math.cos(an)*r*q*.9+r*q*q*1.1);x.rotate(an+q*1.5*(k%2?1:-1));x.scale(z*(1-.5*Math.abs(Math.sin(q*4))),z);x.globalAlpha=p.a*(1-q)*cut(e*1.4);x.drawImage(soft,-S,-S*1.5);const w=.75*Math.max(cut(1-(age-.14-k*.085)/.7),q*.7);if(w>0){x.globalAlpha*=w;x.globalCompositeOperation='lighter';x.drawImage(hot,-S,-S*1.5)}x.restore()}
+    if(gone<1){x.globalAlpha=p.a*1.5*cut(age/.2)*(1-gone);x.fillStyle='#F2FBFF';x.beginPath();x.arc(p.x,p.y,r*.075,0,7);x.fill()}}
+  const add=(at,life,a)=>{size();const k=side++,l=k%2,low=k%3,r=Math.min(W,H)*(.09+R()*.07);let X,Y,n=0;do{X=W*(l?.68+R()*.27:.05+R()*.27);Y=H*(low==0?.13+R()*.14:.62+R()*.18)}while(n++<12&&fs.some(p=>p.at+p.life*1000>at&&Math.hypot(p.x-X,p.y-Y)<(p.r+r)*1.1));if(n<13)fs.push({at,life,a,r,turn:R()*6.3,x:X,y:Y})};
+  /** 出手那一下：一道光斜着劈过去，旁边一弯月牙，花瓣被带着飞散，越飞越小越蓝 */
+  function strike(h,t){const q=t/.42,X=W*.42,Y=H*.52;x.save();x.globalCompositeOperation='lighter';
+    if(q<1){const k=(1-q)**2,L=W*(.35+.5*Math.min(1,q*4));x.save();x.translate(X,Y);x.rotate(-.36);for(const [w,col,al] of [[H*.13,'#2F6BFF',.5],[H*.055,'#7FC4FF',.8],[H*.02,'#FFFFFF',1]]){x.globalAlpha=al*Math.min(1,k*1.6);x.fillStyle=col;x.beginPath();x.moveTo(-L,0);x.quadraticCurveTo(0,-w*k,L,0);x.quadraticCurveTo(0,w*k,-L,0);x.fill()}x.restore();
+      const g=x.createRadialGradient(X,Y,0,X,Y,H*.5);g.addColorStop(0,'#CFE6FF');g.addColorStop(.3,'#4D8DFF77');g.addColorStop(1,'#2F6BFF00');x.globalAlpha=k*.9;x.fillStyle=g;x.fillRect(0,0,W,H);
+      const r=H*.42,cx=W*.7,cy=H*.42,s=Math.min(1,q*2.2);x.globalAlpha=k*.8;x.fillStyle='#C3CCFF';x.shadowColor='#5B7BFF';x.shadowBlur=16;x.beginPath();x.arc(cx,cy,r,4.5,4.5-2.9*s,true);x.arc(cx+r*.1,cy,r*.955,4.5-2.9*s,4.5);x.fill();x.shadowBlur=0}
+    for(const p of h.ps){const u=(t-p.late)/p.life;if(u<=0||u>=1)continue;const go=1-Math.exp(-3.2*u),z=p.z*(1-u*.75)/S;x.save();x.translate(X+p.x+p.vx*go+Math.sin(u*5+p.r)*5,Y+p.y+p.vy*go+H*.16*u*u);x.rotate(p.r+p.s*u);x.scale(z*1.35*(.45+.55*Math.abs(Math.cos(u*4+p.r))),z);x.globalAlpha=Math.min(1,(1-u)*1.5)*.9;x.drawImage(soft,-S,-S*1.1);if(u<.6){x.globalAlpha*=1-u/.6;x.drawImage(hot,-S,-S*1.1)}x.restore()}x.restore()}
+  function tick(t){raf=0;if(document.hidden||still)return;if(held&&t>next){next=t+1000+R()*500;add(t,3.2+R()*1.6,.34)}
+    if(t-last>30){last=t;size();x.clearRect(0,0,W,H);for(const h of hits)strike(h,(t-h.at)/1000);hits=hits.filter(h=>t<h.at+1700);for(const p of fs)if(t>p.at)one(p,(t-p.at)/1000);x.globalAlpha=1;fs=fs.filter(p=>t<p.at+(p.life+2.1)*1000)}
+    if(held||fs.length||hits.length)raf=requestAnimationFrame(tick);else{x.clearRect(0,0,W,H);$('term').classList.remove('blue')}}
+  const go=()=>{$('term').classList.add('blue');if(!raf&&!still)raf=requestAnimationFrame(tick)};
+  const rest=()=>{size();x.clearRect(0,0,W,H);fs=[];$('term').classList.toggle('blue',held);if(held){for(let k=0;k<4;k++)add(0,9,.34);for(const p of fs)one(p,3);fs=[]}};
+  document.addEventListener('visibilitychange',()=>held&&!still&&go());
+  return {strike(){if(still)return;size();hits.push({at:performance.now(),ps:Array.from({length:20},()=>{const l=(R()-.45)*W*.6,a=-.36+(R()-.6)*2.4,v=H*(.25+R()*.6);return {x:l*Math.cos(.36),y:-l*Math.sin(.36),vx:Math.cos(a)*v,vy:Math.sin(a)*v,z:6+R()*R()*22,r:R()*6.3,s:(R()-.5)*5,late:.03+R()*.12,life:.7+R()*.8}})});go()},
+    hit(g){if(still)return;const t=performance.now(),n=3+2*(g/3|0);for(let k=0;k<n;k++)add(t+k*130,1+R()*.6,.42);go()},hold(v){if(v==held)return;held=v;if(still)rest();else if(v){next=performance.now()+(clearing>Date.now()?2200:0);go()}}}})();
 let undoT;
 /** 做完一步或废止以后，几秒内可以撤回 */
 function undo(o){const b=$('undo');clearTimeout(undoT);b.hidden=!o;if(!o)return;b.onclick=()=>{undo();fin='';op(o)};undoT=setTimeout(undo,20000)}
