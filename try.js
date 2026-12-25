@@ -10,9 +10,11 @@ const sync=ack=>{fateTrack(W,Date.now());W.rev++;keep();out({t:'tasks',rev:W.rev
 const sendM=()=>{W.told=W.mrev;keep();out({t:'mem',r:W.mrev,k:0,n:1,x:W.mem})};
 
 // ---- 任务表 ----
+/** 带范围的一条里，序号该写在哪儿。模型常忘了写 {n}，写成第一份的号码：做完第7题 → 做完第{n}题 */
+const slot=(x,from)=>{x=x.replace(/[{｛]\s*\w+\s*[}｝]/g,'{n}');if(x.includes('{n}'))return x;for(const r of [/第\s*\d+\s*(?:到|至|-|~|～|—)+\s*第?\s*\d+/,/第\s*(?:\d+|[nNxX])(?!\d)/])if(r.test(x))return x.replace(r,'第{n}');const r=new RegExp(`(?<!\\d)${from}(?!\\d)`);return r.test(x)?x.replace(r,'{n}'):x.replace(/[。.]?\s*$/,'')+'，第{n}份。'};
 const cut=(x,n)=>String(x??'').trim().replaceAll('\n',' ').slice(0,n);
 function clean(raw,max){const r=[];
-  for(const o of raw){const many='from' in o&&'to' in o;let x=String(o.x??'');if(many&&!x.includes('{n}'))x='第{n}份：'+x;
+  for(const o of raw){const many='from' in o&&'to' in o;let x=String(o.x??'');if(many)x=slot(x,+o.from);
     for(let n=many?+o.from:0;n<=(many?+o.to:0)&&r.length<max;n++){const y=cut(x.replaceAll('{n}',n),60);if(y)r.push({s:newId(),x:y,m:Math.max(1,Math.min(90,+o.m||5))})}}
   return r}
 
