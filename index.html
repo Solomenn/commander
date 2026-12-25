@@ -49,7 +49,6 @@ header{display:flex;align-items:center;min-height:44px;margin:0 -10px 0 0}
 #view svg{width:135px;fill:#D6FFFF;filter:drop-shadow(0 0 8px #12B4DC);animation:br 4.8s steps(12) infinite}@keyframes br{50%{filter:drop-shadow(0 0 20px #12B4DC);opacity:.78}}
 @keyframes st{0%{transform:scale(2.4);opacity:0}55%{transform:scale(.92);opacity:1}100%{transform:none}}
 #view .seal{width:81px;animation:st .34s steps(5) .1s both;align-self:flex-end}
-#txt span.j{color:#D6FFFF;text-shadow:0 0 14px #7FE9FF}
 #bloom{width:min(243px,62cqw);aspect-ratio:27/24}#term{container-type:size}@container (max-height:290px){#bloom{width:189px}}@container (max-height:230px){#bloom{width:135px}}
 /* 指令到了：画面横着抖两下，一道亮线从上扫到下 */
 #term.hit #view{animation:jit .28s steps(1)}@keyframes jit{0%{transform:translateX(-9px)}25%{transform:translateX(7px)}50%{transform:translateX(-4px)}75%{transform:translateX(2px)}}
@@ -195,12 +194,11 @@ let run=0; // 每换一次画面加一，旧的动画自己停下
 // 汉字换成别的汉字、字母换成符号，宽度不变，字在变而版面不动
 const RUNE='令织纺线印启谕兆梦镜门钥烛雾渊星蚀环棘羽',rune=c=>c>'\u2e7f'?RUNE[Math.random()*RUNE.length|0]:c==' '?c:junk();
 /** 屏里的画面，都由密文组成。idle 待机：一朵花；busy 纺织：满屏密文左右交织，花在里面时隐时现；quiet 有指令：很暗的密文缓缓落下 */
-const fx=(()=>{const c=$('fx'),x=c.getContext('2d'),N=27,M=24,cells=[];let W=0,H=0,mode='',t0=0,last=0,fly=[],fall=[],rain=[];
+const fx=(()=>{const c=$('fx'),x=c.getContext('2d'),N=27,M=24,cells=[];let W=0,H=0,mode='',t0=0,last=0,fall=[],rain=[];
   {const q=new Path2D(FLOWER),k=document.createElement('canvas').getContext('2d');for(let j=0;j<M;j++)for(let i=0;i<N;i++)if(k.isPointInPath(q,i+.5,j+.5))cells.push({i,j,d:Math.hypot(i-13,j-12.5)/16,ch:junk()})}
   const inside=new Set(cells.map(p=>p.i+p.j*N));
   function size(){const b=$('term').getBoundingClientRect(),d=Math.min(3,devicePixelRatio||1);if(b.width==W&&b.height==H)return;W=b.width;H=b.height;c.width=Math.round(W*d);c.height=Math.round(H*d);x.setTransform(d,0,0,d,0,0);x.textAlign='center';x.textBaseline='middle'}
   const box=()=>{const e=$('bloom'),b=e&&e.getBoundingClientRect(),o=$('term').getBoundingClientRect();if(b&&b.width)return {x:b.left-o.left,y:b.top-o.top,s:b.width/N};const s=Math.min(W/31,H/27);return {x:(W-N*s)/2,y:(H-M*s)/2,s}};
-  const ease=p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
   function paint(t){size();x.clearRect(0,0,W,H);x.font='12px px,monospace';const age=t-t0;
     if(mode=='idle'){const b=box(),near=age/800;for(const p of cells){if(!still&&p.d>near)continue;if(Math.random()<.05)p.ch=junk();const fresh=!still&&near-p.d<.12&&near<1.2,l=fresh?1:.74+.26*Math.sin(p.d*7-t*.0018);
         const X=b.x+(p.i+.5)*b.s,Y=b.y+(p.j+.5)*b.s;x.globalAlpha=.2+.3*l;x.fillStyle='#1C93AD';x.fillRect(X-b.s/2,Y-b.s/2,b.s+.5,b.s+.5);x.globalAlpha=l;x.fillStyle=fresh?'#FFFFFF':'#D6FFFF';x.fillText(p.ch,X,Y)}}
@@ -209,45 +207,44 @@ const fx=(()=>{const c=$('fx'),x=c.getContext('2d'),N=27,M=24,cells=[];let W=0,H
     if(mode=='quiet'){while(rain.length<W/34)rain.push({x:(Math.random()*W/12|0)*12+6,y:Math.random()*H*1.4-H*.4,v:14+Math.random()*30,n:5+Math.random()*9|0,k:Math.random()*999|0});
       for(const d of rain){const y=d.y+=d.v*Math.min(.1,(t-last)/1000);for(let k=0;k<d.n;k++){x.globalAlpha=.2*(1-k/d.n);x.fillStyle='#58C7DA';x.fillText(JUNK[(d.k+k*17+(t/900|0))%JUNK.length],d.x,((y/14|0)-k)*14)}}rain=rain.filter(d=>d.y-d.n*14<H)}
     x.font='12px px,monospace';
-    for(const p of fly){const q=(t-p.t)/p.ms;if(q<0){x.globalAlpha=.8;x.fillStyle='#D6FFFF';x.fillText(p.ch,p.x0,p.y0);continue}for(let k=3;k>=0;k--){const e=ease(Math.max(0,Math.min(1,q-k*.035))),b=Math.sin(e*Math.PI)*p.b;x.globalAlpha=k?.32-.08*k:1;x.fillStyle=k?'#2BB6D3':'#EFFFFF';x.fillText(k?p.ch:junk(),p.x0+(p.x1-p.x0)*e+p.nx*b,p.y0+(p.y1-p.y0)*e+p.ny*b)}}
-    fly=fly.filter(p=>t<p.t+p.ms);
     for(const p of fall){const q=(t-p.t)/300;if(q<0)continue;x.globalAlpha=Math.max(0,1-q*q);x.fillStyle=q<.3?'#FFFFFF':'#7FE9FF';x.fillText(junk(),p.x,p.y+p.v*q)}fall=fall.filter(p=>t<p.t+300);
     x.globalAlpha=1;last=t}
-  function tick(t){requestAnimationFrame(tick);if(document.hidden||still)return;const gap=fly.length||fall.length||mode=='idle'&&t-t0<1100?0:mode=='busy'?42:mode=='idle'?70:75;if(t-last>=gap)paint(t)}
+  function tick(t){requestAnimationFrame(tick);if(document.hidden||still)return;const gap=fall.length||mode=='idle'&&t-t0<1100?0:mode=='busy'?42:mode=='idle'?70:75;if(t-last>=gap)paint(t)}
   requestAnimationFrame(tick);addEventListener('resize',()=>{if(still)paint(0)});
   const at=()=>{const o=$('term').getBoundingClientRect();return b=>({x:b.left-o.left+b.width/2,y:b.top-o.top+b.height/2,w:b.width})};
   return {set(m){if(m!=mode){mode=m;t0=performance.now()}if(still){paint(0);document.fonts.ready.then(()=>still&&paint(0))}},
-    /** 密文飞到每个字的位置。从花上来，没有花就从屏顶落下来。返回每个字到齐的时刻（毫秒） */
-    send(list){size();const g=at(),to=list.map(e=>g(e.getBoundingClientRect())),now=performance.now(),was=mode,b=box(),src=was=='idle'||was=='busy'?cells.map(p=>({x:b.x+(p.i+.5)*b.s,y:b.y+(p.j+.5)*b.s})):Array.from({length:to.length*5},()=>({x:Math.random()*W,y:-20-Math.random()*60}));
-      const arrive=to.map((_,k)=>420+k*(520/Math.max(12,to.length))+Math.random()*160);
-      src.sort(()=>Math.random()-.5).forEach((p,k)=>{const i=k%to.length,q=to[i],ms=260+Math.random()*260,L=Math.hypot(q.x-p.x,q.y-p.y)||1;fly.push({x0:p.x,y0:p.y,x1:q.x+(Math.random()-.5)*q.w*.7,y1:q.y+(Math.random()-.5)*14,nx:-(q.y-p.y)/L,ny:(q.x-p.x)/L,b:(Math.random()<.5?-1:1)*(18+Math.random()*46),t:now+arrive[i]-ms+Math.random()*60,ms,ch:junk()})});
-      return arrive},
     /** 屏上的字原地变成乱码，散掉 */
     burst(e){if(still||!e)return;const g=at(),now=performance.now(),w=document.createTreeWalker(e,4);for(let n;n=w.nextNode();)for(let k=0;k<n.length;k++){const q=document.createRange();q.setStart(n,k);q.setEnd(n,k+1);const b=q.getBoundingClientRect();if(!b.width)continue;const p=g(b);for(let j=0;j<4;j++)fall.push({x:p.x+(j%2-.5)*p.w*.5,y:p.y+(j>1?7:-7),v:4+Math.random()*16,t:now+Math.random()*70})}}}})();
-/** 声音，现场合成，和手表上的蜂鸣一样是方波。浏览器要等人点过一下页面才准出声 */
-const snd=(()=>{let a,out,loop=0;const on=()=>!mem.get('mute',0)&&!document.hidden;
-  const wake=()=>{if(!on())return;if(!a){a=new (window.AudioContext||webkitAudioContext)();out=a.createGain();out.gain.value=.16;const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=6500;out.connect(f);f.connect(a.destination)}if(a.state!='running')a.resume()};
+/** 声音，现场合成：哔是四个很尖的高音叠在一起，由弱变强；底下垫着机器运转的沙沙声和一下一下的嗒嗒声。浏览器要等人点过一下页面才准出声 */
+const snd=(()=>{let a,out,hiss,bed=null,loop=0;const on=()=>!mem.get('mute',0)&&!document.hidden,NOTES=[7300,8200,9200,9750];
+  const wake=()=>{if(!on())return;if(!a){a=new (window.AudioContext||webkitAudioContext)();out=a.createGain();out.gain.value=.5;out.connect(a.destination);hiss=a.createBuffer(1,a.sampleRate*2,a.sampleRate);const d=hiss.getChannelData(0);for(let k=0;k<d.length;k++)d[k]=Math.random()*2-1}if(a.state!='running')a.resume()};
   addEventListener('pointerdown',wake,true);addEventListener('keydown',wake,true);
-  /** at 从现在起多少毫秒后响，ms 响多久 */
-  const tone=(hz,at,ms,vol=.3,type='square',to=hz)=>{const t=a.currentTime+at/1000,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(hz,t);if(to!=hz)o.frequency.exponentialRampToValueAtTime(to,t+ms/1000);g.gain.setValueAtTime(vol,t);g.gain.setValueAtTime(vol,t+ms*.0007);g.gain.linearRampToValueAtTime(0,t+ms/1000);o.connect(g);g.connect(out);o.start(t);o.stop(t+ms/1000+.01)};
-  const hum=(from,to,vol)=>{for(let t=from;t<to;t+=16+Math.random()*30)tone(2000+Math.random()*5000,t,3+Math.random()*5,vol)};
   const ok=()=>a&&a.state=='running'&&on();
-  return {tap(){if(ok())tone(1700,0,14,.22)},
-    /** 指令到了：密文飞来时一片碎响，每个字定住时一声，全部定住后四声 */
-    arrive(at){if(!ok())return;const end=Math.max(...at)+200;hum(0,end-120,.1);tone(110,360,260,.5,'triangle',55);at.forEach((t,k)=>k%2||tone(1500+k*14,t,16,.2));for(let k=0;k<4;k++)tone(1200,end+k*80,52,.3)},
-    clear(){if(!ok())return;hum(0,260,.12);for(let k=0;k<8;k++)tone(700+k*110,330+k*48+140,20,.24);tone(1760,870,90,.3);tone(2640,960,260,.22);tone(70,870,340,.6,'triangle',45)},
-    /** 纺织时梭子来回：左一下右一下 */
-    weave(v){clearInterval(loop);loop=0;if(!v)return;let n=0;const f=()=>{if(!ok())return;const d=n++%2;tone(d?190:240,0,38,.42,'triangle',90);tone(d?900:1200,6,9,.12);hum(120,420,.03)};f();loop=setInterval(f,1100)}}})();
+  /** 一声哔。at 从现在起多少毫秒后响，ms 多长，v 多响 */
+  const beep=(at,ms=95,v=.16)=>{const t=a.currentTime+at/1000,e=t+ms/1000,g=a.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*.3,t+.003);g.gain.linearRampToValueAtTime(v,t+ms*.00045);g.gain.setValueAtTime(v,t+ms*.00072);g.gain.linearRampToValueAtTime(0,e);g.connect(out);for(const f of NOTES){const o=a.createOscillator();o.frequency.value=f;o.connect(g);o.start(t);o.stop(e+.01)}};
+  /** 机器声：ms 多长，v 多响 */
+  const run=(ms,v)=>{const t=a.currentTime,e=t+ms/1000,g=a.createGain(),n=a.createBufferSource();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.02);g.gain.setValueAtTime(v,Math.max(t+.02,e-.05));g.gain.linearRampToValueAtTime(0,e);g.connect(out);n.buffer=hiss;n.loop=true;
+    for(const [f,q,k] of [[2770,9,1],[5150,12,1.2],[3600,.6,.16]]){const b=a.createBiquadFilter(),h=a.createGain();b.type='bandpass';b.frequency.value=f;b.Q.value=q;h.gain.value=k;n.connect(b);b.connect(h);h.connect(g)}n.start(t);n.stop(e);
+    for(let k=20;k<ms-30;k+=68){const o=a.createOscillator(),h=a.createGain(),s=t+k/1000;o.type='triangle';o.frequency.setValueAtTime(840,s);h.gain.setValueAtTime(1.1,s);h.gain.exponentialRampToValueAtTime(.01,s+.022);o.connect(h);h.connect(g);o.start(s);o.stop(s+.025)}
+    return ()=>{g.gain.cancelScheduledValues(a.currentTime);g.gain.setValueAtTime(v,a.currentTime);g.gain.linearRampToValueAtTime(0,a.currentTime+.06)}};
+  const hush=()=>{if(bed)bed();bed=null};
+  return {tap(){if(ok())beep(0,26,.05)},
+    /** 指令到了：字在乱码时机器一直响，哔声先疏后密，字全定住时连着四声 */
+    arrive(){if(!ok())return;hush();bed=run(1680,.1);for(const t of [0,400,820,1200,1320,1440,1560])beep(t)},
+    /** _CLEAR._ 定住时：哔哔 */
+    clear(){hush();if(!ok())return;beep(860);beep(966)},
+    /** 纺织：织机一直转，隔一会儿哔一声 */
+    weave(v){if(!v){if(loop){clearInterval(loop);loop=0;if(a)hush()}return}if(loop)return;let n=0;const f=()=>{if(!ok())return;if(n%2==0)bed=run(3300,.075);if(n++%2)beep(300+Math.random()*700,95,.07)};f();loop=setInterval(f,1600)}}})();
 document.addEventListener('pointerdown',e=>{if(e.target.closest?.('button'))setTimeout(()=>snd.tap())});
 /** 按钮和任务名：指上去时字先乱一下再定住 */
 function stirText(e){const n=[...e.childNodes].find(n=>n.nodeType==3);if(!n||e.busy||still)return;const x=n.data;e.busy=1;let k=0;const f=()=>{if(!n.isConnected||k>6){n.data=x;e.busy=0;return}n.data=[...x].map((c,i)=>i<k-2?c:rune(c)).join('');k++;setTimeout(f,38)};f()}
 document.addEventListener('pointerover',e=>{if(e.pointerType!='mouse')return;const b=e.target.closest?.('.acts button,#undo,.row button,#list .t span:first-child');if(b&&!b.contains(e.relatedTarget))stirText(b)});
-function hit(){const t=$('term');const me=run;t.classList.remove('hit');loom.pulse();setTimeout(()=>{if(me==run)t.classList.add('hit')},420)}
-function decode(p,text){const me=run,cur=el('i','','_');if(still){p.replaceChildren(text,cur);fx.set('quiet');snd.arrive([0]);return}
-  const sp=[...text].map(c=>{const s=el('span','',c);s.style.visibility='hidden';return s});p.replaceChildren(...sp,cur);
-  const ch=[...text],at=fx.send(sp),t0=performance.now();snd.arrive(at);const end=Math.max(...at)+240;fx.set('quiet');
-  const f=()=>{if(me!=run)return;const t=performance.now()-t0;if(t>end){p.replaceChildren(text,cur);return}
-    sp.forEach((s,k)=>{if(t<at[k])return;s.style.visibility='';const on=t>at[k]+170;s.className=on?'':'j';s.textContent=on?ch[k]:rune(ch[k])});setTimeout(f,38)};f()}
+function hit(){const t=$('term');t.classList.remove('hit');void t.offsetWidth;t.classList.add('hit');loom.pulse()}
+function decode(p,text){const me=run,i=el('i','','_'),n=document.createTextNode('');p.replaceChildren(n,i);
+  fx.set('quiet');snd.arrive();
+  if(still){n.data=text;return}
+  const ch=[...text],lock=ch.map(()=>250+Math.random()*1300),t0=performance.now();
+  const f=()=>{if(me!=run)return;const t=performance.now()-t0;n.data=ch.map((c,k)=>t>lock[k]||c==' '?c:junk()).join('');if(t<1600)setTimeout(f,45);else n.data=text};f()}
 const grp=x=>x.p||x.s; // 点“解读”拆出来的几小步，和原来那一步合起来算 1 步
 function prog(t){const g=new Map();t.steps.forEach((x,k)=>{const v=k==t.i?' n':x.d?' d':'',w=g.get(grp(x))??v;g.set(grp(x),v==' n'||w==' n'?' n':v&&w)});const st=[...g.values()];return {n:st.length,done:st.filter(c=>c==' d').length,st}}
 function bar(t){const g=prog(t);return g.n>12?[el('span','',`${g.done+1}/${g.n}`)]:g.st.map(c=>el('div','b'+c))}
