@@ -20,6 +20,11 @@ final class Tasks {
             JSONArray a = new JSONArray(st.p.getString("tasks", "[]"));
             for (int k = 0; k < a.length(); k++) {            // 旧版存的任务没有 d：i 前面的都算做完
                 JSONObject t = a.getJSONObject(k);
+                JSONArray l = t.getJSONArray("steps");
+                for (int j = 0; j < l.length(); j++) {        // 旧版把序号写死了：第8份：做完第7题 → 做完第8题
+                    String x = l.getJSONObject(j).optString("x");
+                    if (x.startsWith("第")) l.getJSONObject(j).put("x", x.replaceFirst("^第(\\d+)份：(.*?)第\\s*\\d+", "$2第$1"));
+                }
                 if (t.has("v")) continue;
                 for (int j = 0; j < t.optInt("i"); j++) t.getJSONArray("steps").getJSONObject(j).put("d", true);
                 t.put("v", 2);
@@ -38,8 +43,50 @@ final class Tasks {
 
     private static JSONObject stepOf(JSONObject t) { return t == null ? null : t.optJSONArray("steps").optJSONObject(t.optInt("i")); }
 
+    // ---- 加护和业：做完一步，加护加 1 层，最多 9 层；一步下达后每满 30 分钟还没做完，业加 5 层，最多 100 层 ----
+    // 加护满 9 层时不再加业；同一步最多加 4 次，睡着了不会一直加；暂停时不计时；每天零点两样都从 0 开始。
+
+    private static final long HALF = 30 * 60000L;
+
+    private static String today() { return new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.CHINA).format(new java.util.Date()); }
+
+    static JSONObject fate(Store st) throws Exception {
+        return new JSONObject().put("g", st.p.getInt("fg", 0)).put("k", st.p.getInt("fk", 0)).put("day", st.p.getString("fday", ""))
+            .put("step", st.p.getString("fstep", "")).put("at", st.p.getLong("fat", 0)).put("n", st.p.getInt("fn", 0));
+    }
+
+    private static void grace(Store st, int by) { st.p.edit().putInt("fg", Math.max(0, Math.min(9, st.p.getInt("fg", 0) + by))).apply(); }
+
+    /** 换了一步，或到了新的一天：从现在重新计 30 分钟 */
+    private static boolean track(Store st) {
+        JSONObject s = step(st);
+        String now = s == null ? "" : s.optString("s"), day = today();
+        boolean fresh = !day.equals(st.p.getString("fday", ""));
+        if (!fresh && now.equals(st.p.getString("fstep", ""))) return false;
+        android.content.SharedPreferences.Editor e = st.p.edit().putString("fday", day).putString("fstep", now).putLong("fat", System.currentTimeMillis()).putInt("fn", 0);
+        if (fresh) e.putInt("fg", 0).putInt("fk", 0);
+        e.apply();
+        return true;
+    }
+
+    /** 下一次加业的时刻；没有就是 0 */
+    static long karmaAt(Store st) { int n = st.p.getInt("fn", 0); return step(st) == null || n >= 4 ? 0 : st.p.getLong("fat", 0) + HALF * (n + 1); }
+
+    /** 到时间了就加业。0 什么都没变；1 变了，但没加业；2 加了业。变了就换版本号，关着的页面下次打开也能收到 */
+    static synchronized int karma(Store st) {
+        int hit = track(st) ? 1 : 0;
+        for (long at; (at = karmaAt(st)) > 0 && System.currentTimeMillis() >= at - 2000; ) {
+            boolean safe = st.p.getInt("fg", 0) >= 9;
+            st.p.edit().putInt("fn", st.p.getInt("fn", 0) + 1).putInt("fk", Math.min(100, st.p.getInt("fk", 0) + (safe ? 0 : 5))).apply();
+            hit = safe ? Math.max(hit, 1) : 2;
+        }
+        if (hit > 0) st.p.edit().putInt("rev", st.p.getInt("rev", 0) + 1).apply();
+        return hit;
+    }
+
     private static void save(Store st, JSONArray a) {
         st.p.edit().putString("tasks", a.toString()).putInt("rev", st.p.getInt("rev", 0) + 1).apply();
+        track(st);
         plan(st);
     }
 
@@ -54,7 +101,7 @@ final class Tasks {
             String x = o.optString("x");
             boolean many = o.has("from") && o.has("to");              // 带范围的一条，例如 做完第{n}题，1 到 20：展开成 20 步
             int a = many ? o.optInt("from") : 0, b = many ? o.optInt("to") : 0;
-            if (many && !x.contains("{n}")) x = "第{n}份：" + x;
+            if (many) x = slot(x, o.optInt("from"));
             for (int n = a; n <= b && out.length() < max; n++) {
                 String y = cut(many ? x.replace("{n}", "" + n) : x, 60);
                 if (!y.isEmpty()) out.put(new JSONObject().put("s", id()).put("x", y).put("m", Math.max(1, Math.min(90, o.optInt("m", 5)))));
@@ -94,25 +141,28 @@ final class Tasks {
             if (now == null || !now.optString("s").equals(s)) return false;
             String was = t.toString();
             now.put("d", true);
+            track(st);
+            grace(st, 1);
             int next = next(t);
             if (next >= 0) t.put("i", next);
-            else { a.remove(0); gone(st, was, 0); st.push("", "致... " + t.optString("who") + "，“" + t.optString("title") + "”已执行。此乃指令之意。"); st.log("已执行：" + t.optString("title")); }
+            else { a.remove(0); gone(st, was, 0); st.p.edit().putBoolean("goneDone", true).apply(); st.push("", "致... " + t.optString("who") + "，“" + t.optString("title") + "”已执行。此乃指令之意。"); st.log("已执行：" + t.optString("title")); }
             save(st, a);
             return true;
         } catch (Exception e) { return false; }
     }
 
-    /** 做完一步后做哪一步：先做完同一步拆出来的其他小步，再从头找第一个没做的；都做完了是 -1 */
+    /** 做完一步后做哪一步：先做完同一步拆出来的其他小步，再接着往后做，后面都做完了才回头补前面没做的；都做完了是 -1 */
     private static int next(JSONObject t) {
         JSONArray s = t.optJSONArray("steps");
         String g = group(s.optJSONObject(t.optInt("i")));
         for (int k = 0; k < s.length(); k++) if (!s.optJSONObject(k).optBoolean("d") && group(s.optJSONObject(k)).equals(g)) return k;
+        for (int k = t.optInt("i") + 1; k < s.length(); k++) if (!s.optJSONObject(k).optBoolean("d")) return k;
         for (int k = 0; k < s.length(); k++) if (!s.optJSONObject(k).optBoolean("d")) return k;
         return -1;
     }
 
     /** 记住刚做完或刚废止的任务，撤回时放回原来的位置 */
-    private static void gone(Store st, String task, int at) { st.p.edit().putString("gone", task).putInt("goneAt", at).apply(); }
+    private static void gone(Store st, String task, int at) { st.p.edit().putString("gone", task).putInt("goneAt", at).putBoolean("goneDone", false).apply(); }
 
     /** 撤回：把刚做完或刚废止的任务放回去，自动记的那一行经过也去掉 */
     static synchronized void undo(Store st, String id) throws Exception {
@@ -123,6 +173,7 @@ final class Tasks {
         JSONArray a = all(st), b = new JSONArray();
         int at = Math.min(st.p.getInt("goneAt", 0), a.length());
         for (int k = 0; k <= a.length(); k++) { if (k == at) b.put(t); if (k < a.length()) b.put(a.get(k)); }
+        if (st.p.getBoolean("goneDone", false)) grace(st, -1);
         st.p.edit().remove("gone").apply();
         st.unlog(t.optString("title"));
         save(st, b);
@@ -186,7 +237,7 @@ final class Tasks {
             JSONObject t = a.getJSONObject(k);
             if (!t.optString("id").equals(id)) continue;
             JSONArray l = t.getJSONArray("steps");
-            for (int j = 0; j < l.length(); j++) if (l.getJSONObject(j).optString("s").equals(s)) { l.getJSONObject(j).remove("d"); t.put("i", j); }
+            for (int j = 0; j < l.length(); j++) if (l.getJSONObject(j).optString("s").equals(s)) { if (l.getJSONObject(j).remove("d") != null) grace(st, -1); t.put("i", j); }
             save(st, a);
             first(st, id);
             return;
@@ -209,6 +260,18 @@ final class Tasks {
         for (int v : g.values()) r[n++] = v;
         return r;
     }
+
+    /** 带范围的一条里，序号该写在哪儿。模型常忘了写 {n}，写成第一份的号码：做完第7题 → 做完第{n}题。和 try.js 的 slot 一样 */
+    static String slot(String x, int from) {
+        x = x.replaceAll("[{｛]\\s*\\w+\\s*[}｝]", "{n}");
+        if (x.contains("{n}")) return x;
+        for (String r : new String[]{"第\\s*\\d+\\s*(?:到|至|-|~|～|—)+\\s*第?\\s*\\d+", "第\\s*(?:\\d+|[nNxX])(?!\\d)", "(?<!\\d)" + from + "(?!\\d)"})
+            if (java.util.regex.Pattern.compile(r).matcher(x).find()) return x.replaceFirst(r, r.startsWith("第") ? "第{n}" : "{n}");
+        return x.replaceAll("[。.]?\\s*$", "") + "，第{n}份。";
+    }
+
+    /** 现在这步是第几步，从 1 数 */
+    static int at(int[] marks) { for (int k = 0; k < marks.length; k++) if (marks[k] == 2) return k + 1; return 1; }
 
     /** 做完了几步 */
     static int count(int[] marks) { int n = 0; for (int v : marks) if (v == 1) n++; return n; }

@@ -293,6 +293,12 @@ final class Screen extends View {
         }
     }
 
+    /** 打开应用直接进到指令时，排版会早于屏幕尺寸定下来：尺寸一定就重排 */
+    @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+        super.onSizeChanged(w, h, ow, oh);
+        if (mode == TEXT && text != null && text.length() > 2) begin(text.substring(1, text.length() - 1));
+    }
+
     private void begin(String x) {
         text = "\u3000" + x + "_";                              // 首行缩进一个字，末尾跟光标
         lock();
@@ -320,7 +326,7 @@ final class Screen extends View {
     }
 
     /** 正文能用的上下边界：显示步骤时，上面留给方块，下面留给按钮 */
-    private float upper() { return getHeight() * (step != null ? .165f : .17f); }
+    private float upper() { return getHeight() * (step != null ? .2f : .17f); }
     private float lower() { return getHeight() * (step != null ? BOTTOM : .83f); }
 
     private void layoutText() {
@@ -396,6 +402,18 @@ final class Screen extends View {
         }
     }
 
+    /** 屏顶写任务名：只看这一步时，也知道是哪件事 */
+    private void name(Canvas c) {
+        String t = Tasks.head(st).optString("title");
+        float y = getHeight() * .172f, room = chord(y - 30 * unit(), y);
+        font(36 * unit());
+        if (p.measureText(t) > room) font(24 * unit());
+        while (t.length() > 2 && p.measureText(t) > room) t = t.substring(0, t.length() - 2) + "…";
+        p.clearShadowLayer();
+        p.setColor(0xFF4FA9B6);
+        c.drawText(t, Math.round((getWidth() - p.measureText(t)) / 2), Math.round(y), p);
+    }
+
     private void pair(Canvas c) {
         if (qr == null) qr = QrCode.encodeText(st.pairUrl(), QrCode.Ecc.LOW);
         float w = getWidth();
@@ -444,14 +462,14 @@ final class Screen extends View {
         int[] g = Tasks.marks(t);
         int n = g.length, q = 12 * unit(), gap = 6 * unit();
         float w = getWidth();
-        float x = Math.round((w - n * q - (n - 1) * gap) / 2), y = Math.round(w * .095f);
+        float x = Math.round((w - n * q - (n - 1) * gap) / 2), y = Math.round(w * .068f);
         p.clearShadowLayer();
         p.setAntiAlias(false);
         if (n > 12) {                                         // 步数多，方块数不清，改写成 3/20
             font(24 * unit());
             p.setTextAlign(Paint.Align.CENTER);
             p.setColor(BODY);
-            c.drawText(Tasks.count(g) + 1 + "/" + n, w / 2, y + q * 1.5f, p);
+            c.drawText(Tasks.at(g) + "/" + n, w / 2, y + q * 1.5f, p);
         } else for (int k = 0; k < n; k++, x += q + gap) {
             p.setColor(g[k] == 2 ? INK : DIM);
             p.setStyle(g[k] > 0 ? Paint.Style.FILL : Paint.Style.STROKE);
@@ -563,7 +581,7 @@ final class Screen extends View {
             top += lh;
         }
         c.restore();
-        if (step != null) frame(c);
+        if (step != null) { frame(c); name(c); }
         if (bye()) { if (t >= BODY1 + BYE) { post(() -> { if (bye()) leave(); }); return; } }
         else if (done) guard(c);
 

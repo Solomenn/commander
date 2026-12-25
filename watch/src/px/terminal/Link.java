@@ -70,7 +70,10 @@ public final class Link extends Service {
         String what = i == null || i.getStringExtra("what") == null ? "wake" : i.getStringExtra("what");
         if (what.equals("sync")) sync();
         if (what.equals("stuck")) stuck(i.getStringExtra("arg"), "");
+        int karma = Tasks.karma(st);
+        if (karma > 0) sync();
         if (Tasks.nudge(st)) announce();
+        else if (karma == 2 && st.set("nud") > 0) buzz(this, 0, 700);          // 加业：长震一下
         alarm();
         if (loop == null) { loop = new Thread(this::run, "link"); loop.start(); }
         else if (SystemClock.elapsedRealtime() - lastLine > 100000) { cpu.acquire(20000); reconnect(); }
@@ -81,7 +84,8 @@ public final class Link extends Service {
     private void alarm() {
         AlarmManager am = getSystemService(AlarmManager.class);
         PendingIntent pi = PendingIntent.getBroadcast(this, 1, new Intent(this, Wake.class).setAction("nudge"), 0);
-        long at = Tasks.step(st) == null ? 0 : Tasks.nudgeAt(st);
+        long at = Tasks.step(st) == null ? 0 : Tasks.nudgeAt(st), k = Tasks.karmaAt(st);
+        if (k > 0 && (at == 0 || k < at)) at = k;             // 提醒和加业，哪个先到先为哪个醒
         if (at == 0) am.cancel(pi); else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
     }
 
@@ -93,7 +97,7 @@ public final class Link extends Service {
         try {
             java.util.List<String> ps = Tasks.parts(st);
             for (int k = 0; k < ps.size(); k++) send(new JSONObject().put("t", "tasks").put("rev", st.p.getInt("rev", 0))
-                .put("k", k).put("n", ps.size()).put("z", ps.get(k)).put("pause", Tasks.paused(st)).put("ack", ack).put("set", st.sets()));
+                .put("k", k).put("n", ps.size()).put("z", ps.get(k)).put("pause", Tasks.paused(st)).put("ack", ack).put("set", st.sets()).put("fate", Tasks.fate(st)));
         } catch (Exception ignored) { }
         if (st.p.getInt("mrev", 0) != st.p.getInt("mrevSent", 0)) sendMem();
         alarm();
@@ -193,6 +197,7 @@ public final class Link extends Service {
             switch (m.optString("t")) {
                 case "hi":
                     send(new JSONObject().put("t", "on").put("id", id).put("m", st.p.getString("model", "")).put("r", st.p.getInt("mrev", 0)));
+                    Tasks.karma(st);
                     if (m.optInt("rev", -1) != st.p.getInt("rev", 0)) sync();
                     if (m.optInt("mrev", -1) != st.p.getInt("mrev", 0)) sendMem();
                     break;
