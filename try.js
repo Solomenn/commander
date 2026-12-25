@@ -3,10 +3,10 @@
 // 对应手表上的 Tasks.java、Store.java（记忆）、Llm.java、Link.java。
 {
 const W=mem.get('watch')||{tasks:[],rev:0,paused:false,mem:'',mrev:0,base:'',model:'',key:''};
-fresh(W.tasks);
+W.set||={vib:2,snd:1,nud:3,lock:1};fresh(W.tasks);
 const keep=()=>mem.set('watch',W);
 const out=m=>{line=line.then(()=>handle({f:'w',...m})).catch(e=>console.error(e))};
-const sync=ack=>{W.rev++;keep();out({t:'tasks',rev:W.rev,k:0,n:1,a:structuredClone(W.tasks),pause:W.paused,ack});if(W.told!=W.mrev)sendM()};
+const sync=ack=>{W.rev++;keep();out({t:'tasks',rev:W.rev,k:0,n:1,a:structuredClone(W.tasks),pause:W.paused,set:W.set,ack});if(W.told!=W.mrev)sendM()};
 const sendM=()=>{W.told=W.mrev;keep();out({t:'mem',r:W.mrev,k:0,n:1,x:W.mem})};
 
 // ---- 任务表 ----
@@ -55,7 +55,7 @@ const on={
       t.steps.splice(k,1,...small.map(x=>({...x,p:now.p||now.s,px:now.px||now.x})));log(`做不动，换成了更小的几步：“${now.x}”（${t.title}）`);sync('')}catch(e){st(m.id,'err',e.message)}},
   mem(m){if(!m.k)W.in=[];W.in[m.k]=m.x;if(W.in.filter(x=>x!=null).length==m.n){setM(W.in.join(''));delete W.in;sendM()}},
   async cfg(m){W.base=m.base;W.model=m.model;if(m.key)W.key=m.key;keep();try{await call('只回一个字。','好','');st(m.id,'ok',W.model)}catch(e){st(m.id,'err',e.message)}}};
-for(const k of ['done','first','go','del','pause','undo','join','move'])on[k]=m=>{const t=k=='del'?W.tasks.find(t=>t.id==m.x):W.tasks[0];
+for(const k of ['done','first','go','del','pause','undo','join','move','set'])on[k]=m=>{const t=k=='del'?W.tasks.find(t=>t.id==m.x):W.tasks[0];
   if(k=='del'&&t&&prog(t).done){const g=prog(t);log(`停下：${t.title}，做完 ${g.done}/${g.n}`)}
   if(k=='undo'){const l=W.mem.split('\n'),x=W.gone?.task;if(x?.id==m.x&&isLog(l.at(-1))&&l.at(-1).includes(x.title))setM(l.slice(0,-1).join('\n'))}
   OPS[k](W,m);if(k=='done'&&t&&!W.tasks.includes(t))log(`已执行：${t.title}`);sync(m.id)};
