@@ -414,7 +414,7 @@ const petals=(()=>{const c=$('petals'),x=c.getContext('2d'),R=Math.random,S=48;l
   function paint(d){size();x.clearRect(0,0,W,H);const b=box();lamp+=(g*.045-lamp)*Math.min(1,d*1.5);
     if(lamp>.004){x.save();x.translate(b.left+b.width/2,b.top+b.height/2);x.scale(b.width/2+90,b.height/2+90);const q=x.createRadialGradient(0,0,.5,0,0,1);q.addColorStop(0,'#5FAEFFAA');q.addColorStop(1,'#2F8BFF00');x.globalAlpha=lamp;x.fillStyle=q;x.fillRect(-1,-1,2,2);x.restore()}
     for(const p of ps){p.a+=d;if(p.a<0)continue;const q=p.a/p.life,k=Math.exp(-.2*d);p.vx*=k;p.vy=p.vy*k-2*d;p.x+=(p.vx+Math.sin(p.a*p.f+p.w)*9)*d;p.y+=p.vy*d;p.r+=p.s*d;const z=p.z*(1-.25*q)/36;
-      const al=.9*Math.min(1,p.a*.9)*Math.min(1,(1-q)*2.2),o=p.z*7;x.save();x.translate(p.x,p.y);x.globalCompositeOperation='lighter';x.globalAlpha=al*.7;x.drawImage(haze,-o/2,-o/2,o,o);x.globalCompositeOperation='source-over';x.rotate(p.r);x.scale(z,z*(.35+.65*Math.abs(Math.cos(p.a*p.f*.8+p.w))));x.globalAlpha=al;x.drawImage(p.k,-S*1.5,-S*1.5);x.restore()}
+      const al=.9*Math.min(1,p.a*1.6)*Math.min(1,(1-q)*6),o=p.z*7;x.save();x.translate(p.x,p.y);x.globalCompositeOperation='lighter';x.globalAlpha=al*.7;x.drawImage(haze,-o/2,-o/2,o,o);x.globalCompositeOperation='source-over';x.rotate(p.r);x.scale(z,z*(.35+.65*Math.abs(Math.cos(p.a*p.f*.8+p.w))));x.globalAlpha=al;x.drawImage(p.k,-S*1.5,-S*1.5);x.restore()}
     ps=ps.filter(p=>p.a<p.life);x.globalAlpha=1}
   function tick(t){raf=0;if(document.hidden||still)return;if(t-last>=30){const d=Math.min(.1,(t-last)/1000);last=t;owe+=d*g*.6;while(owe>1){owe--;add(0)}paint(d)}if(g||ps.length||lamp>.004)raf=requestAnimationFrame(tick);else x.clearRect(0,0,W,H)}
   const go=()=>{if(!raf&&!still){last=performance.now();raf=requestAnimationFrame(tick)}};

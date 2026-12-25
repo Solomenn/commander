@@ -392,6 +392,7 @@ final class Screen extends View {
     // ---- 画 ----
     @Override protected void onDraw(Canvas c) {
         c.drawColor(Color.BLACK);
+        if (mode != PAIR && mode != WAIT) drift(c);           // 先画花瓣，字压在上面
         switch (mode) {
             case PAIR: pair(c); break;
             case IDLE: idle(c); break;
@@ -428,6 +429,55 @@ final class Screen extends View {
             if (qr.getModule(x, y)) c.drawRect(o + x * cell, o + y * cell, o + (x + 1) * cell, o + (y + 1) * cell, p);
         p.setAntiAlias(true);
         link(c);
+    }
+
+    // 花瓣的三种形状，和网页一样：起点，后面每 6 个数是一段曲线
+    private static final float[][] SHAPE = {
+        {-30, 14, -38, -8, -24, -27, -2, -28, 16, -29, 30, -16, 42, -3, 30, 10, 20, 20, 2, 23, -12, 25, -26, 24, -30, 14},
+        {-28, -20, -14, -32, 12, -28, 24, -14, 34, -2, 30, 20, 16, 30, 4, 34, -14, 24, -24, 10, -32, 0, -36, -12, -28, -20},
+        {-6, -34, 10, -24, 20, -4, 12, 14, 6, 28, -6, 34, -16, 36, -10, 24, -8, 14, -2, 2, 2, -10, 0, -22, -6, -34}};
+    private static final int[][] TINT = {{0xFF6FB6FF, 0xFFD3ECFF, 0xFFFFFFFF}, {0xFFFFFFFF, 0xFFEAF6FF, 0xFF8CCBFF}, {0xFFFFFFFF, 0xFFF3FAFF, 0xFFA9DAFF}, {0xFF8FDDFF, 0xFF38B2FF, 0xFF2A8BFF}};
+    private final Bitmap[] leaf = new Bitmap[4];              // 画好的花瓣，带泛光，只画一次
+    private final Paint air = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+
+    private Bitmap leaf(int k) {
+        if (leaf[k] != null) return leaf[k];
+        Bitmap b = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.translate(100, 100);
+        Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
+        g.setShader(new RadialGradient(0, 0, 100, new int[]{0xB0BFE4FF, 0x705DB0FF, 0x262F8BFF, 0x002F8BFF}, new float[]{0, .22f, .55f, 1}, Shader.TileMode.CLAMP));
+        c.drawCircle(0, 0, 100, g);
+        float[] s = SHAPE[k == 3 ? 1 : k];
+        Path q = new Path();
+        q.moveTo(s[0], s[1]);
+        for (int i = 2; i < s.length; i += 6) q.cubicTo(s[i], s[i + 1], s[i + 2], s[i + 3], s[i + 4], s[i + 5]);
+        g.setShader(new LinearGradient(-29, -24, 29, 22, TINT[k], null, Shader.TileMode.CLAMP));
+        c.drawPath(q, g);
+        return leaf[k] = b;
+    }
+
+    /** 加护有几层，表盘边上就飘着多少花瓣：0 层没有，每多一层多 2 片。从屏边外浮进来，只贴着边走，不碰中间的字 */
+    private void drift(Canvas c) {
+        int g = st.p.getInt("fg", 0);
+        if (g <= 0) return;
+        float w = getWidth(), t = SystemClock.uptimeMillis() % 86400000 / 1000f;
+        for (int k = 0; k < g * 2 + 1; k++) {
+            float u = t / (5 + k % 5 * .7f) + k * .618f, q = u % 1;
+            Random r = new Random(((int) u) * 7919L + k * 104729L);
+            r.nextFloat();
+            double way = Math.toRadians(-58 + r.nextFloat() * 296 + (r.nextFloat() - .5f) * 26 * q);          // 避开正上方的步数
+            int kind = r.nextFloat() < .3f ? 3 : r.nextInt(3);
+            float z = w / 466 * (kind == 3 ? 7 + r.nextFloat() * 6 : 11 + r.nextFloat() * r.nextFloat() * 15) / 36, far = w * (.505f - .045f * (float) Math.sqrt(q)), turn = r.nextFloat() * 360, spin = (r.nextFloat() - .5f) * 340, f = 1 + r.nextFloat() * 1.6f;
+            c.save();
+            c.translate(w / 2 + (float) Math.cos(way) * far, w / 2 + (float) Math.sin(way) * far);
+            c.rotate(turn + spin * q);
+            c.scale(z, z * (.4f + .6f * (float) Math.abs(Math.cos(q * 5 * f + k))));
+            air.setAlpha((int) (235 * Math.min(1, q * 9) * Math.min(1, (1 - q) * 7)));
+            c.drawBitmap(leaf(kind), -100, -100, air);
+            c.restore();
+        }
+        if (mode != TEXT || SystemClock.uptimeMillis() - t0 >= BODY1) postInvalidateDelayed(45);              // 正文正在定住时由正文自己刷新，不打乱它的节奏
     }
 
     private void idle(Canvas c) { flower(c); link(c); }
