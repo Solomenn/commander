@@ -277,7 +277,7 @@ let fin=''; // 整件事做完的那句话，显示完 _CLEAR._ 后出现几秒
 /** 点了已执行：旧字原地乱掉、消散 → 空一拍 → _CLEAR._ 从左到右逐字定住，亮一下 → 熄掉，下一条才来 */
 const CLEAR=1450;
 let frozen=null; // 屏上还是 _CLEAR._ 时，列表停在刚做完的那一步，把它划掉；下一条出来了再一起换
-function clear(done,l,s){frozen={l,s};loom.stir(.7);snd.clear();petals.hit(fate?.g||0);$('stepActs').classList.add('keep');fx.burst($('txt'));fx.set('quiet');
+function clear(done,l,s){frozen={l,s};loom.stir(.7);snd.clear();$('stepActs').classList.add('keep');fx.burst($('txt'));fx.set('quiet');
   clearing=Date.now()+CLEAR;shown='clear';const me=++run,p=el('p'),X='_CLEAR._',t0=performance.now();p.id='clear';p.ariaLabel=X;$('view').replaceChildren(p);$('stepActs').hidden=true;setTimeout(draw,CLEAR+20);
   if(still)p.textContent=X;else{const f=()=>{if(me!=run)return;const t=performance.now()-t0-330,k=t/48|0;
     if(t>1020){p.textContent='\u00a0';return}
@@ -392,36 +392,37 @@ const grace=(b,by)=>{if(b.fate)b.fate.g=Math.max(0,Math.min(9,b.fate.g+by))};
 /** 每满 30 分钟没做完，业加 5 层。加护满 9 层时不加，同一步最多加 4 次 */
 function fateKarma(b,now){let hit=fateTrack(b,now);const f=b.fate;while(f&&f.step&&f.n<4&&now>=f.at+HALF*(f.n+1)){f.n++;hit=true;if(f.g<9)f.k=Math.min(100,f.k+5)}return hit}
 let fate=null,seenG=null,seenK=null;
-function drawFate(){const f=fate;$('fate').hidden=!f||!(f.g||f.k||tasks.length);if(!f){$('fuse').hidden=true;petals.hold(false);loom.karma(0);return}
+function drawFate(){const f=fate;$('fate').hidden=!f||!(f.g||f.k||tasks.length);if(!f){$('fuse').hidden=true;petals.grow(0);loom.karma(0);return}
   const put=(e,x,up)=>{e.textContent=x;if(up){e.classList.remove('up');void e.offsetWidth;e.classList.add('up')}};
-  if(f.g!=seenG){const up=seenG!=null&&f.g>seenG,wait=clearing-Date.now()-450;if(up&&wait>0){setTimeout(drawFate,wait+10)}else{seenG=f.g;put($('grace'),`加护 ${f.g}`,up)}}
+  if(f.g!=seenG){const up=seenG!=null&&f.g>seenG,wait=clearing-Date.now()-450;if(up&&wait>0){setTimeout(drawFate,wait+10)}else{seenG=f.g;put($('grace'),f.g?`加护 ${f.g}`:'',up)}}
   if(f.k!=seenK){const up=seenK!=null&&f.k>seenK;seenK=f.k;put($('karma'),f.k?`业 ${f.k}`:'',up);if(up){const t=$('dev');t.classList.remove('sin');void t.offsetWidth;t.classList.add('sin');setTimeout(()=>t.classList.remove('sin'),950);loom.sin();snd.karma()}}
-  petals.hold(seenG>=9);loom.karma(f.k);
+  petals.grow(seenG||0);loom.karma(f.k);
   const left=f.step&&f.n<4?1-(Date.now()-f.at-HALF*f.n)/HALF:0,u=$('fuse');u.hidden=!(left>0);u.style.width=`calc((100% - 4px)*${Math.min(1,left).toFixed(4)})`;u.classList.toggle('near',left<1/6)}
 setInterval(()=>{if(!document.hidden)drawFate()},5000);
-/** 得到加护：花瓣带着光，从终端身后飞出来，不画在屏上。宽而圆，一头收尖，蓝和白，外面泛一圈光；翻着飞，越远越淡。
-    加护每满 3 层多飞一批；满 9 层，终端身后一直有浅浅的花瓣浮起来 */
-const petals=(()=>{const c=$('petals'),x=c.getContext('2d'),R=Math.random,S=48;let W=0,H=0,ps=[],held=false,raf=0,last=0,owe=0,lamp=0,since=-1e9;
+/** 加护有几层，终端身后就浮着多少花瓣：0 层一片也没有，每多一层多几片，9 层最密。不画在屏上。宽而圆，一头收尖，蓝和白，外面泛一圈光；慢慢翻着飘，越远越淡 */
+const petals=(()=>{const c=$('petals'),x=c.getContext('2d'),R=Math.random,S=48;let W=0,H=0,ps=[],g=0,raf=0,last=0,owe=0,lamp=0;
   const make=(d,stops,halo)=>{const k=document.createElement('canvas');k.width=k.height=S*3;const q=k.getContext('2d'),g=q.createLinearGradient(-S*.6,-S*.5,S*.6,S*.45);stops.forEach((v,i)=>g.addColorStop(i/(stops.length-1),v));q.translate(S*1.5,S*1.5);q.fillStyle=g;q.shadowColor=halo;for(const b of [30,9]){q.shadowBlur=b;q.fill(new Path2D(d))}return k};
   const wide='M-30 14C-38-8-24-27-2-28C16-29 30-16 42-3C30 10 20 20 2 23C-12 25-26 24-30 14Z',round='M-28-20C-14-32 12-28 24-14C34-2 30 20 16 30C4 34-14 24-24 10C-32 0-36-12-28-20Z',curl='M-6-34C10-24 20-4 12 14C6 28-6 34-16 36C-10 24-8 14-2 2C2-10 0-22-6-34Z';
   const K=[make(wide,['#6FB6FF','#D3ECFF','#FFFFFF'],'#2F8BFF'),make(round,['#FFFFFF','#EAF6FF','#8CCBFF'],'#3F9BFF'),make(curl,['#FFFFFF','#F3FAFF','#A9DAFF'],'#3F9BFF'),make(round,['#8FDDFF','#38B2FF','#2A8BFF'],'#1E86FF')];
   const haze=(()=>{const k=document.createElement('canvas');k.width=k.height=128;const q=k.getContext('2d'),g=q.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'#BFE4FFCC');g.addColorStop(.18,'#5DB0FF88');g.addColorStop(.5,'#2F8BFF2E');g.addColorStop(1,'#2F8BFF00');q.fillStyle=g;q.fillRect(0,0,128,128);return k})(); // 泛光
   const size=()=>{const d=Math.min(2,devicePixelRatio||1);if(W==innerWidth&&H==innerHeight)return;W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0)};
   const box=()=>$('dev').getBoundingClientRect();
-  /** 从机身边上冒出来。soft：满 9 层时那种慢慢浮起的 */
-  function add(soft,late){const b=box(),u=R(),side=R()<.5?-1:1,kind=R()<.3?3:R()*3|0,z=(kind==3?5+R()*6:9+R()*R()*17)*(soft?.8:1),low=R()<(soft?.45:.4);
-    const X=low?b.left+b.width*u:side<0?b.left+6:b.right-6,Y=low?b.bottom-8:b.top+b.height*(.12+.85*u),v=soft?10+R()*16:90+R()*230,a=low?(soft?(R()<.5?0:Math.PI):Math.PI*(.12+.76*R())):side<0?Math.PI+(R()-.35)*1.3:(R()-.65)*1.3;
-    ps.push({x:X,y:Y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,k:K[kind],z,r:R()*6.3,s:(R()-.5)*(soft?.9:5),f:1.2+R()*2.4,w:R()*6,a:-late,life:soft?4+R()*3:1.8+R()*1.8,soft})}
-  function paint(t,d){size();x.clearRect(0,0,W,H);const b=box(),age=(t-since)/1000,goal=Math.max(held?.4:0,age<1.6?1-age/1.6:0);lamp+=(goal-lamp)*Math.min(1,d*(goal>lamp?14:3));
-    if(lamp>.01){x.save();x.translate(b.left+b.width/2,b.top+b.height/2);x.scale(b.width/2+90,b.height/2+90);const g=x.createRadialGradient(0,0,.5,0,0,1);g.addColorStop(0,'#5FAEFFAA');g.addColorStop(1,'#2F8BFF00');x.globalAlpha=lamp;x.fillStyle=g;x.fillRect(-1,-1,2,2);x.restore()}
-    for(const p of ps){p.a+=d;if(p.a<0)continue;const q=p.a/p.life,k=Math.exp(-(p.soft?.25:2.3)*d);p.vx*=k;p.vy=p.vy*k-(p.soft?5:-9)*d;p.x+=(p.vx+Math.sin(p.a*p.f+p.w)*(p.soft?9:16))*d;p.y+=p.vy*d;p.r+=p.s*d;p.s*=Math.exp(-.7*d);const near=p.soft?.5:.95,z=p.z*(1-.35*q)/36;
-      const al=near*Math.min(1,p.a*(p.soft?1.2:9))*Math.min(1,(1-q)*1.8),o=p.z*(p.soft?5.5:7);x.save();x.translate(p.x,p.y);x.globalCompositeOperation='lighter';x.globalAlpha=al*(.55+.45*Math.exp(-2*p.a));x.drawImage(haze,-o/2,-o/2,o,o);x.globalCompositeOperation='source-over';x.rotate(p.r);x.scale(z,z*(.35+.65*Math.abs(Math.cos(p.a*p.f*.8+p.w))));x.globalAlpha=al;x.drawImage(p.k,-S*1.5,-S*1.5);x.restore()}
+  /** 一片花瓣从机身边上冒出来，慢慢飘远 */
+  function add(late){const b=box(),u=R(),side=R()<.5?-1:1,kind=R()<.3?3:R()*3|0,z=kind==3?5+R()*6:9+R()*R()*15,low=R()<.45;
+    const X=low?b.left+b.width*u:side<0?b.left+4:b.right-4,Y=low?b.bottom-6:b.top+b.height*(.1+.88*u),v=14+R()*22,a=low?Math.PI*(.1+.8*R()):side<0?Math.PI+(R()-.4)*1.2:(R()-.6)*1.2;
+    ps.push({x:X,y:Y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,k:K[kind],z,r:R()*6.3,s:(R()-.5)*1.2,f:.8+R()*1.4,w:R()*6,a:-late,life:4.5+R()*3})}
+  function paint(d){size();x.clearRect(0,0,W,H);const b=box();lamp+=(g*.045-lamp)*Math.min(1,d*1.5);
+    if(lamp>.004){x.save();x.translate(b.left+b.width/2,b.top+b.height/2);x.scale(b.width/2+90,b.height/2+90);const q=x.createRadialGradient(0,0,.5,0,0,1);q.addColorStop(0,'#5FAEFFAA');q.addColorStop(1,'#2F8BFF00');x.globalAlpha=lamp;x.fillStyle=q;x.fillRect(-1,-1,2,2);x.restore()}
+    for(const p of ps){p.a+=d;if(p.a<0)continue;const q=p.a/p.life,k=Math.exp(-.2*d);p.vx*=k;p.vy=p.vy*k-2*d;p.x+=(p.vx+Math.sin(p.a*p.f+p.w)*9)*d;p.y+=p.vy*d;p.r+=p.s*d;const z=p.z*(1-.25*q)/36;
+      const al=.9*Math.min(1,p.a*.9)*Math.min(1,(1-q)*2.2),o=p.z*7;x.save();x.translate(p.x,p.y);x.globalCompositeOperation='lighter';x.globalAlpha=al*.7;x.drawImage(haze,-o/2,-o/2,o,o);x.globalCompositeOperation='source-over';x.rotate(p.r);x.scale(z,z*(.35+.65*Math.abs(Math.cos(p.a*p.f*.8+p.w))));x.globalAlpha=al;x.drawImage(p.k,-S*1.5,-S*1.5);x.restore()}
     ps=ps.filter(p=>p.a<p.life);x.globalAlpha=1}
-  function tick(t){raf=0;if(document.hidden||still)return;const d=Math.min(.05,(t-last)/1000);if(t-last>=(t-since<4000?0:30)){last=t;if(held){owe+=d*2.4;while(owe>1){owe--;add(true,0)}}paint(t,d)}if(held||ps.length||lamp>.01)raf=requestAnimationFrame(tick);else x.clearRect(0,0,W,H)}
+  function tick(t){raf=0;if(document.hidden||still)return;if(t-last>=30){const d=Math.min(.1,(t-last)/1000);last=t;owe+=d*g*.6;while(owe>1){owe--;add(0)}paint(d)}if(g||ps.length||lamp>.004)raf=requestAnimationFrame(tick);else x.clearRect(0,0,W,H)}
   const go=()=>{if(!raf&&!still){last=performance.now();raf=requestAnimationFrame(tick)}};
-  const rest=()=>{size();ps=[];lamp=held?.4:0;for(let k=0;held&&k<12;k++){add(true,0);ps[k].a=1.5;ps[k].x+=(R()-.5)*60;ps[k].y+=(R()-.5)*60}since=-1e9;paint(1e9,0);ps=[]};
-  document.addEventListener('visibilitychange',()=>held&&go());addEventListener('resize',()=>still&&rest());
-  return {hit(g){if(still)return;since=performance.now();for(let k=0,n=22+12*(g/3|0);k<n;k++)add(false,R()*.22);go()},hold(v){if(v==held)return;held=v;if(still)rest();else go()}}})();
+  const seed=()=>{for(let k=0;k<g*3;k++){add(0);const p=ps[ps.length-1],a=R()*p.life*.8,m=5*(1-Math.exp(-.2*a));p.a=a;p.x+=p.vx*m;p.y+=p.vy*m}}; // 打开页面时已经有加护：直接就是飘着的样子
+  const rest=()=>{size();ps=[];seed();lamp=g*.045;paint(0);ps=[]};
+  document.addEventListener('visibilitychange',()=>go());addEventListener('resize',()=>still&&rest());
+  let first=true;
+  return {grow(n){if(n==g){if(n)first=false;return}g=n;if(still){rest();return}if(first){first=false;seed();lamp=g*.045}go()}}})();
 let undoT;
 /** 做完一步或废止以后，几秒内可以撤回 */
 function undo(o){const b=$('undo');clearTimeout(undoT);b.hidden=!o;if(!o)return;b.onclick=()=>{undo();fin='';op(o)};undoT=setTimeout(undo,20000)}
