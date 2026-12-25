@@ -382,8 +382,8 @@ const OPS={
   pause(b,o){b.paused=o.v},
   set(b,o){b.set={...b.set,[o.k]:o.v}},
   go(b,o){const t=b.tasks.find(t=>t.id==o.x),k=t?t.steps.findIndex(x=>x.s==o.s):-1;if(k<0)return;if(t.steps[k].d)grace(b,-1);delete t.steps[k].d;t.i=k;OPS.first(b,o)}};
-/** 旧版存的任务没有 d（做完了）：i 前面的都算做完 */
-const fresh=l=>{for(const t of l)if(!t.v){t.v=2;t.steps.forEach((x,k)=>{if(k<t.i)x.d=true})}return l};
+/** 旧版存的任务没有 d（做完了）：i 前面的都算做完。旧版还会把序号写死：第8份：做完第7题 → 做完第8题 */
+const fresh=l=>{for(const t of l)for(const x of t.steps)x.x=x.x.replace(/^第(\d+)份：(.*?)第\s*\d+/,'$2第$1');for(const t of l)if(!t.v){t.v=2;t.steps.forEach((x,k)=>{if(k<t.i)x.d=true})}return l};
 // ---- 加护和业：和手表上 Tasks.java 的规则一样 ----
 const HALF=18e5,today=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}`};
 /** 换了一步，或到了新的一天：从 now 重新计 30 分钟 */
