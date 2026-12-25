@@ -33,6 +33,7 @@ public final class Link extends Service {
     private volatile HttpURLConnection conn;
     private PowerManager.WakeLock cpu;
     private final java.util.Set<String> dropped = java.util.concurrent.ConcurrentHashMap.newKeySet();   // iPhone 或 Mac 上点了不拆、不等的消息编号
+    private final Beep beep = new Beep();
     private String memId = "";                                // 正在收哪一次改好的记忆
     private final java.util.TreeMap<Integer, String> memIn = new java.util.TreeMap<>();   // 已经收到的几份，按先后排
 
@@ -92,7 +93,7 @@ public final class Link extends Service {
         try {
             java.util.List<String> ps = Tasks.parts(st);
             for (int k = 0; k < ps.size(); k++) send(new JSONObject().put("t", "tasks").put("rev", st.p.getInt("rev", 0))
-                .put("k", k).put("n", ps.size()).put("z", ps.get(k)).put("pause", Tasks.paused(st)).put("ack", ack));
+                .put("k", k).put("n", ps.size()).put("z", ps.get(k)).put("pause", Tasks.paused(st)).put("ack", ack).put("set", st.sets()));
         } catch (Exception ignored) { }
         if (st.p.getInt("mrev", 0) != st.p.getInt("mrevSent", 0)) sendMem();
         alarm();
@@ -232,6 +233,12 @@ public final class Link extends Service {
                     memIn.put(m.optInt("k"), x);
                     if (memIn.size() == m.optInt("n")) { st.setMem(String.join("", memIn.values())); memIn.clear(); sendMem(); }
                     break;
+                case "set":                                            // 改了震动或声音就当场试一下
+                    Tasks.set(st, m.optString("k"), m.optInt("v"));
+                    sync(id);
+                    if (m.optString("k").equals("vib")) buzz(this, 0, 90, 70, 90, 70, 260);
+                    if (m.optString("k").equals("snd")) beep.decode(0, 260);
+                    break;
                 case "pause": Tasks.pause(st, m.optBoolean("v")); sync(id); break;
                 case "cfg":
                     SharedPreferences.Editor e = st.p.edit().putString("base", m.optString("base").trim()).putString("model", m.optString("model").trim());
@@ -267,8 +274,17 @@ public final class Link extends Service {
 
     /** 震动：t 是停、震、停、震……各多少毫秒。90 毫秒以上的用最大力度，短的轻一些。按闹钟的级别震，手表开着勿扰或关了触感也震 */
     static void buzz(Context c, long... t) {
+        int v = Store.get(c).set("vib");
+        if (v == 0) return;
         int[] a = new int[t.length];
-        for (int k = 1; k < t.length; k += 2) a[k] = t[k] >= 90 ? 255 : 110;
+        t = t.clone();
+        for (int k = 1; k < t.length; k += 2) {
+            a[k] = t[k] >= 90 ? 255 : 110;
+            if (v == 1) {                                     // 轻：力度小，长的只震一半时间，省下的算进后面的停顿
+                a[k] = t[k] >= 90 ? 110 : 60;
+                if (t[k] >= 90) { long cut = t[k] / 2; t[k] -= cut; if (k + 1 < t.length) t[k + 1] += cut; }
+            }
+        }
         c.getSystemService(Vibrator.class).vibrate(VibrationEffect.createWaveform(t, a, -1),
             new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build());
     }

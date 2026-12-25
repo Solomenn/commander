@@ -132,6 +132,16 @@ final class Store {
         } catch (Exception ignored) { }
     }
 
+    // ---- 设置，在 iPhone 和 Mac 上改 ----
+    /** vib 震动：0 关 1 轻 2 重；snd 声音：0 关 1 开；nud 同一步最多提醒几次：0、1、3；lock 执行一步时锁屏：0 关 1 开 */
+    int set(String k) { return p.getInt("set_" + k, k.equals("vib") ? 2 : k.equals("nud") ? 3 : 1); }
+
+    JSONObject sets() throws Exception {
+        JSONObject o = new JSONObject();
+        for (String k : new String[]{"vib", "snd", "nud", "lock"}) o.put(k, set(k));
+        return o;
+    }
+
     private static boolean isLog(String l) { return l.matches("\\[\\d\\d-\\d\\d\\] .*"); }
 
     synchronized void pop() {

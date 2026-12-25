@@ -14,7 +14,6 @@ import java.util.UUID;
  *   点“解读”拆出来的小步还带着 p、px：原来那一步的编号和正文。算进度时，同一个 p 的几小步合起来算 1 步。
  */
 final class Tasks {
-    private static final int MAX_NUDGE = 3;                   // 同一步最多提醒几次
 
     static JSONArray all(Store st) {
         try {
@@ -238,6 +237,11 @@ final class Tasks {
         save(st, b);
     }
 
+    static synchronized void set(Store st, String k, int v) {
+        st.p.edit().putInt("set_" + k, v).apply();
+        save(st, all(st));
+    }
+
     static synchronized void pause(Store st, boolean v) {
         st.p.edit().putBoolean("paused", v).apply();
         save(st, all(st));
@@ -257,7 +261,7 @@ final class Tasks {
     /** 重新定下一次提醒的时间：点开过的，按它的分钟数；没点开的，5 分钟后 */
     private static void plan(Store st) {
         JSONObject s = step(st);
-        long at = s == null ? 0 : System.currentTimeMillis() + 60000L * (opened(st, s) ? s.optInt("m", 5) : 5);
+        long at = s == null || st.set("nud") == 0 ? 0 : System.currentTimeMillis() + 60000L * (opened(st, s) ? s.optInt("m", 5) : 5);
         st.p.edit().putLong("nudgeAt", at).putInt("nudges", 0).apply();
     }
 
@@ -269,7 +273,7 @@ final class Tasks {
         long at = nudgeAt(st), now = System.currentTimeMillis();
         if (s == null || at == 0 || now < at - 3000) return false;
         int n = st.p.getInt("nudges", 0) + 1;
-        st.p.edit().putInt("nudges", n).putLong("nudgeAt", n >= MAX_NUDGE ? 0 : now + 60000L * Math.max(5, s.optInt("m", 5))).apply();
+        st.p.edit().putInt("nudges", n).putLong("nudgeAt", n >= st.set("nud") ? 0 : now + 60000L * Math.max(5, s.optInt("m", 5))).apply();
         return true;
     }
 

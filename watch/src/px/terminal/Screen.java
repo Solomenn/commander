@@ -87,7 +87,7 @@ final class Screen extends View {
     private boolean spent;                                    // 这次按下已经用来解锁或收起了：手指还没抬起，后面的动作都不算
     private static final int BYE = 5000;                      // 任务做完的那句话，破译完多少毫秒后自己收起
     private final Runnable unlock = this::unlock, relock = this::lock;
-    private boolean showPair;
+    private boolean showPair, opening;                        // opening：按住解了锁，还没到重新锁上的时候
     private QrCode qr;
     private JSONObject step;                                  // 屏上显示的是哪一步；显示普通指令时是 null
     private String curId;                                     // null 表示在重看上一条
@@ -163,10 +163,14 @@ final class Screen extends View {
             setSystemGestureExclusionRects(java.util.Collections.singletonList(new Rect(0, 0, r - l, b - t)));
     }
 
-    boolean locked() { return mode == TEXT && !unlocked; }
+    boolean locked() { return mode == TEXT && !unlocked && locks(); }
+
+    /** 设置里开着锁屏吗。关着时，解读和已执行一直露在外面，普通指令点一下就收起 */
+    private boolean locks() { return st.set("lock") > 0; }
 
     private void lock() {
-        unlocked = false;
+        opening = false;
+        unlocked = !locks() && step != null;
         heldAt = 0;
         pressed = 0;
         removeCallbacks(unlock);
@@ -182,12 +186,12 @@ final class Screen extends View {
         g.onTouchEvent(x);                                    // 不然松手会被当成点了一下：普通指令刚收起又被重放
         x.recycle();
         ((Main) getContext()).quiet();
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        if (st.set("vib") > 0) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         if (step == null) {                                   // 普通指令：收起，接着看下一样
             leave();
             return;
         }
-        unlocked = true;
+        unlocked = opening = true;
         postDelayed(relock, OPEN);
         invalidate();
     }
@@ -222,6 +226,7 @@ final class Screen extends View {
     /** 按现在保存的东西决定显示哪种画面；正在看的普通指令不打断。 */
     void refresh() {
         if (mode == CLEAR) return;
+        if (mode == TEXT && step != null && unlocked != !locks() && heldAt == 0 && !opening) lock();    // 刚在网页上改了锁屏
         JSONObject now = Tasks.step(st);
         if (mode == WAIT) {
             if (Link.splitting) { invalidate(); return; }
@@ -273,6 +278,7 @@ final class Screen extends View {
                 break;
             case TEXT:
                 if (SystemClock.uptimeMillis() - t0 < BODY1) { t0 = SystemClock.uptimeMillis() - BODY1 - 500; beep.stop(); ((Main) getContext()).quiet(); Link.buzz(getContext(), 0, 260); invalidate(); return; }
+                if (!locks() && step == null) leave();
                 break;
             case WAIT:                                        // 不等了：回到这一步；拆好以后会再通知
                 show(step);
@@ -458,7 +464,7 @@ final class Screen extends View {
 
     /** 锁着时：下方一把小锁；按住时屏幕边上一圈光填满就开了 */
     private void guard(Canvas c) {
-        if (unlocked) return;
+        if (unlocked || !locks()) return;
         float w = getWidth();
         int q = 3 * unit();
         float x0 = Math.round(w / 2 - LOCK[0].length() * q / 2f), y0 = Math.round(w * .865f);
@@ -514,7 +520,7 @@ final class Screen extends View {
     }
 
     private void text(Canvas c) {
-        if (t0 == 0) { t0 = SystemClock.uptimeMillis(); beep.decode(BODY0, BODY1); Link.buzz(getContext(), DECODE); }
+        if (t0 == 0) { t0 = SystemClock.uptimeMillis(); if (st.set("snd") > 0) beep.decode(BODY0, BODY1); Link.buzz(getContext(), DECODE); }
         long t = SystemClock.uptimeMillis() - t0;
         float w = getWidth(), lh = size * LINE;
         boolean done = t >= BODY1;
