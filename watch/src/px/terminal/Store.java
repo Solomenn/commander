@@ -85,7 +85,7 @@ final class Store {
         catch (Exception e) { return null; }
     }
 
-    // ---- 记忆：一份纯文字，每次纺织和解读时交给 LLM；在 iPhone 和 Mac 上能看能改 ----
+    // ---- 记忆：一份纯文字，每次纺织和拆小时交给 LLM；在 iPhone 和 Mac 上能看能改 ----
     // 以 [月-日] 开头的行是手表自动记的经过，只留最近 20 行；其余的行是他自己写的，或 LLM 从他的话里记下的。
 
     private static final int MEM_MAX = 6000, LOG_MAX = 20;

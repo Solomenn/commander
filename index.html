@@ -24,12 +24,12 @@ body{max-width:540px;min-height:100dvh;margin:auto;padding:max(18px,env(safe-are
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:2px solid var(--gold);outline-offset:3px}input:focus-visible,textarea:focus-visible{outline:0}
 #loom{position:fixed;inset:0;width:100%;height:100%;z-index:-1;-webkit-mask:radial-gradient(110% 80% at 50% 34%,#000 15%,#0000 88%);mask:radial-gradient(110% 80% at 50% 34%,#000 15%,#0000 88%)}
-/* 屏的左下是加护；最底下一根线跟着倒计时变短 */
+/* 屏的左下是加护，中间是还剩多久，右下是任务名；最底下一根线就是倒计时，匀速变短 */
 #fate{position:absolute;left:18px;right:18px;bottom:12px;display:flex;justify-content:space-between;line-height:1.2;color:#5DBBFF;text-shadow:0 0 8px #1E8BFF}
-#fate .up{animation:up .7s steps(9)}@keyframes up{0%{color:#FFF;transform:translateY(-10px) scale(1.5)}40%{color:#FFF}}#fate .down{animation:down 1.2s steps(10)}@keyframes down{0%,60%{color:#FF6A5E;text-shadow:0 0 8px #E0281E}}#grace{transform-origin:0 100%}
+#fate .down{color:#FF6A5E;text-shadow:0 0 8px #E0281E}
 /* 中间是这一步还剩多久，点一下出现减号和加号 */
-#fate{align-items:flex-end}#grace,#fate::after{content:'';flex:1}#clock{display:flex;color:#4FA9B6;text-shadow:none}#clock button{padding:14px 8px 0;margin-top:-14px;min-width:34px;line-height:1.2}#clock button:hover{color:#D6FFFF}#clock.late{color:#FF6A5E}
-#fuse{position:absolute;left:2px;bottom:2px;height:2px;background:#4FA9B6}#fuse.near{background:#FF6A5E;box-shadow:0 0 8px #E0281E}
+#fate{align-items:flex-end}#grace,#name{flex:1;min-width:0}#name.long{flex:0 1 auto}#grace{flex-shrink:0;min-width:max-content}#name{text-align:right;color:#4FA9B6;text-shadow:var(--glow);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#clock{display:flex;color:#4FA9B6;text-shadow:none}#clock button{padding:14px 8px 0;margin-top:-14px;min-width:34px;line-height:1.2}#clock button:hover{color:#D6FFFF}#clock.late{color:#FF6A5E}
+#fuse{position:absolute;left:2px;bottom:2px;height:2px;background:#4FA9B6;transition:width 1s linear}#fuse.near{background:#FF6A5E;box-shadow:0 0 8px #E0281E}
 #petals{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 #fx{position:absolute;inset:0;width:100%;height:100%}
 #app{display:grid;gap:28px;align-items:start}#left,#right{min-width:0}
@@ -46,11 +46,11 @@ header{display:flex;align-items:center;min-height:44px;margin:0 6px 0 0}
 #term{position:relative;height:min(300px,37dvh);min-height:220px;background:#02070A;color:#D6FFFF;text-shadow:var(--glow);display:flex;flex-direction:column;overflow:hidden;box-shadow:inset 0 0 0 2px #1C1A16,inset 0 6px 0 #0008,inset 0 0 44px #12B4DC3D;animation:on .5s steps(9)}
 @keyframes on{0%,45%{clip-path:inset(49.5% 0);filter:brightness(4)}100%{clip-path:inset(0);filter:none}}
 #view{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;width:100%;overflow:auto;padding:18px 22px 30px}
-#bar b{flex:0 0 100%;text-align:center;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;min-height:12px;color:#4FA9B6}
+#bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;min-height:12px;color:#4FA9B6}
 .b{width:8px;height:8px;background:#17414B;flex:none}.b.d{background:#4FA9B6}.b.n{background:#D6FFFF;box-shadow:var(--glow)}
 #txt{color:var(--cyan);font-size:var(--say);line-height:1.5;overflow-wrap:anywhere;width:100%;text-indent:1em;margin:auto 0}
 #txt i{font-style:normal;animation:k 1.06s steps(1) infinite}@keyframes k{50%{opacity:0}}
-#idle{font-size:24px;text-align:center}#clear{font-size:48px;letter-spacing:2px;-webkit-text-stroke:1px;white-space:pre}#clear.lit{animation:lit .5s steps(6)}@keyframes lit{0%{color:#FFF;text-shadow:0 0 6px #FFF,0 0 34px #7FE9FF,0 0 70px #12B4DC}}
+#idle{font-size:24px;text-align:center}#clear{color:var(--cyan);font-size:var(--say);line-height:1.5;margin:auto;white-space:pre}#term.solo :is(#clock,#name,#fuse){visibility:hidden}
 #view svg{width:135px;fill:#D6FFFF;filter:drop-shadow(0 0 8px #12B4DC);animation:br 4.8s steps(12) infinite}@keyframes br{50%{filter:drop-shadow(0 0 20px #12B4DC);opacity:.78}}
 @keyframes st{0%{transform:scale(2.4);opacity:0}55%{transform:scale(.92);opacity:1}100%{transform:none}}
 #view .seal{width:81px;animation:st .34s steps(5) .1s both;align-self:flex-end}
@@ -139,8 +139,8 @@ input{display:block;width:100%;min-height:42px;padding:4px 0;font:inherit;font-s
   <button class="ic" id="copy" aria-label="复制配对链接" title="复制配对链接"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/></svg></button>
   <button class="ic" id="gear" aria-label="LLM 接口" title="LLM 接口"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><rect x="13" y="4" width="6" height="6"/><rect x="5" y="14" width="6" height="6"/></svg></button>
 </header>
-<section id="term"><canvas id="fx" aria-hidden="true"></canvas><div id="view" aria-live="polite"></div><div id="fate" hidden><span id="grace"></span><span id="clock"><button id="less" aria-label="减少时间" hidden>−</button><button id="time" aria-label="这一步的时间，点一下可以改"></button><button id="more" aria-label="增加时间" hidden>+</button></span></div><i id="fuse" hidden></i></section>
-<div class="acts" id="stepActs" hidden><button id="bStuck">解读</button><button id="bDone">已执行</button><button id="bStop" hidden>作罢</button><button id="bGo" hidden>睁开双目</button></div>
+<section id="term"><canvas id="fx" aria-hidden="true"></canvas><div id="view" aria-live="polite"></div><div id="fate" hidden><span id="grace"></span><span id="clock"><button id="less" aria-label="减少时间" hidden>−</button><button id="time" aria-label="这一步的时间，点一下可以改"></button><button id="more" aria-label="增加时间" hidden>+</button></span><span id="name"></span></div><i id="fuse" hidden></i></section>
+<div class="acts" id="stepActs" hidden><button id="bDone">CLEAR</button><button id="bStop" hidden>作罢</button><button id="bGo" hidden>睁开双目</button></div>
 </div>
 <div id="mid"><p id="say" role="status"></p><button id="undo" hidden>撤回</button></div>
 <div id="box">
@@ -205,7 +205,7 @@ const fx=(()=>{const c=$('fx'),x=c.getContext('2d');let W=0,H=0,mode='',t0=0,las
     if(mode=='busy'){let n=0;for(let y=9;y<H;y+=16,n++){const dir=n%2?1:-1,off=(age*.028*dir)%12;for(let k=-1;k<=W/12+1;k++){const X=k*12+off,h=((k-Math.trunc(age*.028*dir/12))*7919+n*104729+(t/(260+n%5*90)|0)*31)>>>0;
           x.globalAlpha=.16+(h%7)*.035;x.fillStyle='#3C9DB0';x.fillText(JUNK[h%JUNK.length],X,y)}}}
     if(mode=='quiet'){while(rain.length<W/34)rain.push({x:(Math.random()*W/12|0)*12+6,y:Math.random()*H*1.4-H*.4,v:14+Math.random()*30,n:5+Math.random()*9|0,k:Math.random()*999|0});
-      for(const d of rain){const y=d.y+=d.v*Math.min(.1,(t-last)/1000);for(let k=0;k<d.n;k++){x.globalAlpha=.2*(1-k/d.n);x.fillStyle='#58C7DA';x.fillText(JUNK[(d.k+k*17+(t/900|0))%JUNK.length],d.x,((y/14|0)-k)*14)}}rain=rain.filter(d=>d.y-d.n*14<H)}
+      for(const d of rain){const y=d.y+=d.v*Math.min(.1,(t-last)/1000);for(let k=0;k<d.n;k++){x.globalAlpha=.2*(1-k/d.n);x.fillStyle='#58C7DA';x.fillText(JUNK[Math.abs(d.k+k*17+(t/900|0))%JUNK.length],d.x,((y/14|0)-k)*14)}}rain=rain.filter(d=>d.y-d.n*14<H)}
     x.font='12px px,monospace';
     for(const p of fall){const q=(t-p.t)/300;if(q<0)continue;x.globalAlpha=Math.max(0,1-q*q);x.fillStyle=q<.3?'#FFFFFF':'#7FE9FF';x.fillText(junk(),p.x,p.y+p.v*q)}fall=fall.filter(p=>t<p.t+300);
     x.globalAlpha=1;last=t}
@@ -240,12 +240,16 @@ document.addEventListener('pointerdown',e=>{if(e.target.closest?.('button'))setT
 function stirText(e){const n=[...e.childNodes].find(n=>n.nodeType==3);if(!n||e.busy||still)return;const x=n.data;e.busy=1;let k=0;const f=()=>{if(!n.isConnected||k>6){n.data=x;e.busy=0;return}n.data=[...x].map((c,i)=>i<k-2?c:rune(c)).join('');k++;setTimeout(f,38)};f()}
 document.addEventListener('pointerover',e=>{if(e.pointerType!='mouse')return;const b=e.target.closest?.('.acts button,#undo,.row button,#list .t span:first-child');if(b&&!b.contains(e.relatedTarget))stirText(b)});
 function hit(){const t=$('term');t.classList.remove('hit');void t.offsetWidth;t.classList.add('hit');loom.pulse()}
-function decode(p,text){const me=run,i=el('i','','_'),n=document.createTextNode('');p.replaceChildren(n,i);
-  fx.set('quiet');snd.arrive();
-  if(still){n.data=text;return}
-  const ch=[...text],lock=ch.map(()=>250+Math.random()*1300),t0=performance.now();
-  const f=()=>{if(me!=run)return;const t=performance.now()-t0;n.data=ch.map((c,k)=>t>lock[k]||c==' '?c:junk()).join('');if(t<1600)setTimeout(f,45);else n.data=text};f()}
-const grp=x=>x.p||x.s; // 点“解读”拆出来的几小步，和原来那一步合起来算 1 步
+function decode(p,text){const i=el('i','','_'),n=document.createTextNode('');p.replaceChildren(n,i);
+  fx.set('quiet');snd.arrive();settle(n,text,1600)}
+/** 一句话从满是乱码到逐字定住，ms 毫秒定完。任务和 _CLEAR._ 都用它 */
+function settle(n,text,ms,on){const me=run;on||=()=>me==run;if(still){n.data=text;return}
+  const ch=[...text],lock=ch.map(()=>(250+Math.random()*1300)*ms/1600),t0=performance.now();
+  const f=()=>{if(!on())return;const t=performance.now()-t0;n.data=ch.map((c,k)=>t>lock[k]||c==' '?c:junk()).join('');if(t<ms)setTimeout(f,45);else n.data=text};f()}
+/** 反过来：一句话逐字变回乱码，ms 毫秒变完 */
+function unsettle(n,ms){if(still||!n)return;const me=run,ch=[...n.data],go=ch.map(()=>Math.random()*ms*.8),t0=performance.now();
+  const f=()=>{if(me!=run||!n.isConnected)return;const t=performance.now()-t0;n.data=ch.map((c,k)=>t<go[k]||c==' '?c:junk()).join('');if(t<ms)setTimeout(f,45)};f()}
+const grp=x=>x.p||x.s; // 拆小拆出来的几小步，和原来那一步合起来算 1 步
 function prog(t){const g=new Map();t.steps.forEach((x,k)=>{const v=k==t.i?' n':x.d?' d':'',w=g.get(grp(x))??v;g.set(grp(x),v==' n'||w==' n'?' n':v&&w)});const st=[...g.values()];return {n:st.length,done:st.filter(c=>c==' d').length,at:Math.max(0,st.indexOf(' n'))+1,st}} // at：现在这步是第几步
 function bar(t){const g=prog(t);return g.n>12?[el('span','',`${g.at}/${g.n}`)]:g.st.map(c=>el('div','b'+c))}
 let booted=false;
@@ -266,23 +270,22 @@ const loom=(()=>{const c=$('loom'),x=c.getContext('2d'),GAP=18;let w=0,h=0,e=0,l
     pulse(){e=Math.max(e,.8);if(still)return;const n=Math.ceil(w/GAP);for(let k=0;k<Math.min(14,n/2);k++)beads.push({k:Math.random()*n|0,y:-Math.random()*260,v:.9+Math.random()*.7})}}})();
 let clearing=0; // 显示 _CLEAR._ 到什么时候
 let fin=''; // 整件事做完的那句话，显示完 _CLEAR._ 后出现几秒
-/** 点了已执行：旧字原地乱掉、消散 → 空一拍 → _CLEAR._ 从左到右逐字定住，亮一下 → 熄掉，下一条才来 */
-const CLEAR=1450;
+/** 点了 CLEAR：任务的字逐字变成乱码 → 换成 _CLEAR._，字号和位置跟任务一样，两边的下划线不动，中间从乱码里逐字定住，屏上只留它和加护 → 停一下，再逐字变成乱码，下一条接着出来 */
+const CLEAR=2000,OUT=380;
 let frozen=null; // 屏上还是 _CLEAR._ 时，列表停在刚做完的那一步，把它划掉；下一条出来了再一起换
-function clear(done,l,s){frozen={l,s};loom.stir(.7);snd.clear();$('stepActs').classList.add('keep');fx.burst($('txt'));fx.set('quiet');
-  clearing=Date.now()+CLEAR;shown='clear';const me=++run,p=el('p'),X='_CLEAR._',t0=performance.now();p.id='clear';p.ariaLabel=X;$('view').replaceChildren(p);$('stepActs').hidden=true;setTimeout(draw,CLEAR+20);
-  if(still)p.textContent=X;else{const f=()=>{if(me!=run)return;const t=performance.now()-t0-330,k=t/48|0;
-    if(t>1020){p.textContent='\u00a0';return}
-    p.textContent=t<0?'\u00a0':[...X].map((c,n)=>n<k-3?c:n<=k?junk():'\u00a0').join('');if(k>=X.length+3&&!p.className){p.className='lit'}setTimeout(f,36)};f()}
+function clear(done,l,s){frozen={l,s};loom.stir(.7);snd.clear();$('stepActs').classList.add('keep');fx.set('quiet');
+  clearing=Date.now()+CLEAR;shown='clear';const me=++run,X='_CLEAR._',old=$('txt');$('stepActs').hidden=true;setTimeout(draw,CLEAR+20);
+  if(old){old.querySelector('i')?.remove();unsettle(old.firstChild,OUT)}
+  setTimeout(()=>{if(me!=run)return;const p=el('p'),n=document.createTextNode('');p.id='clear';p.ariaLabel=X;p.append('_',n,'_');$('term').classList.add('solo');$('view').replaceChildren(p);hit();settle(n,X.slice(1,-1),800);if(!still)setTimeout(()=>me==run&&unsettle(n,280),CLEAR-OUT-300)},still||!old?0:OUT);
   if(done){const x=fin=`致... “${done.title}”已执行。此乃指令之意。`;setTimeout(()=>{if(fin==x){fin='';draw()}},CLEAR+4600)}}
-function term(){$('stepActs').classList.toggle('keep',!!(tasks.length||fin||Date.now()<clearing)); // 按键暂时不能按时留着位置，下面的东西不跳
+function term(){if(Date.now()>=clearing)$('term').classList.remove('solo');$('stepActs').classList.toggle('keep',!!(tasks.length||fin||Date.now()<clearing)); // 按键暂时不能按时留着位置，下面的东西不跳
   if(Date.now()<clearing)return;
-  const c=cur(),busy=wait||!c&&!fin&&!paused&&plans.some(p=>p.got&&!p.ask&&!p.err);$('stepActs').hidden=!!fin||!(wait||!busy&&(c||paused&&tasks[0]));$('bStuck').hidden=$('bDone').hidden=!!wait||!(c||fin);$('bGo').hidden=!!wait||!!c;$('bStop').hidden=!wait;
+  const c=cur(),busy=wait||!c&&!fin&&!paused&&plans.some(p=>p.got&&!p.ask&&!p.err);$('stepActs').hidden=!!fin||!(wait||!busy&&(c||paused&&tasks[0]));$('bDone').hidden=!!wait||!(c||fin);$('bGo').hidden=!!wait||!!c;$('bStop').hidden=!wait;
   if(fin){if(shown!=fin){shown=fin;run++;const p=el('p'),v=el('div');p.id='txt';p.style.marginBottom=0;v.style.cssText='display:contents';v.innerHTML=`<svg class="seal" viewBox="0 0 27 24" aria-hidden="true"><path d="${FLOWER}"/></svg>`;$('view').replaceChildren(p,v);loom.stir(1);decode(p,fin)}return}
   if(busy){if(shown!='wait'){shown='wait';run++;fx.burst($('txt'));$('view').replaceChildren();fx.set('busy');snd.weave(1)}return}
   snd.weave(0);
   if(c){if(shown==c.s)return;shown=c.s;run++;
-    const b=el('div'),p=el('p');b.id='bar';b.append(el('b','',tasks[0].title),...bar(tasks[0]));b.setAttribute('aria-label',`第 ${prog(tasks[0]).at} 步，共 ${prog(tasks[0]).n} 步`);p.id='txt';
+    const b=el('div'),p=el('p');b.id='bar';b.append(...bar(tasks[0]));b.setAttribute('aria-label',`第 ${prog(tasks[0]).at} 步，共 ${prog(tasks[0]).n} 步`);p.id='txt';
     $('view').replaceChildren(b,p);hit();decode(p,`致... ${c.x}`);return}
   const k=paused?'合上双目':'谨遵指令之意';if(shown==k)return;shown=k;run++;
   const v=el('div');v.innerHTML=`<svg viewBox="0 0 27 24" aria-hidden="true"><path d="${FLOWER}"/></svg>`;const p=el('p','',`- ${k} -`);p.id='idle';$('view').replaceChildren(v,p);fx.set('')}
@@ -320,7 +323,7 @@ function draw(){if(frozen&&Date.now()>=clearing)frozen=null;const tasks=frozen?.
     if(openId==t.id){const ol=el('ol');ol.dataset.id=t.id+t.i;let g='';
       t.steps.forEach((x,k)=>{if(x.p&&x.p!=g){const r=el('li','g'),q=el('button','',x.px);q.onclick=()=>op({t:'join',x:t.id,s:x.p});r.append(q);ol.append(r)} // 点原来那一步：不要拆出来的几小步了，并回去
         g=x.p||'';
-        const r=el('li',(x.s==frozen?.s?'n cut':k==t.i?'n':x.d?'d':'')+(x.p?' s':'')),q=el('button');q.append(el('span','',x.x));q.onclick=()=>{if(n||k!=t.i)op({t:'go',x:t.id,s:x.s})};r.append(q);ol.append(r)}); // 点哪一步就改做哪一步；点做过的就退回去
+        const r=el('li',(x.s==frozen?.s?'n cut':k==t.i?'n':x.d?'d':'')+(x.p?' s':'')),q=el('button');q.append(el('span','',x.x));const here=!n&&k==t.i&&!paused;if(here)q.title='拆小';q.onclick=()=>{if(frozen)return;here?smaller():op({t:'go',x:t.id,s:x.s})};r.append(q);ol.append(r)}); // 点哪一步就改做哪一步；点做过的就退回去；点现在这一步就把它拆小
       const o=el('div','o');
       o.append(icon('del','废止',()=>{op({t:'del',x:t.id});undo({t:'undo',x:t.id,gone:{task:t,at:n}})}));li.append(ol,o)}
     return li}));
@@ -387,11 +390,13 @@ const span=b=>{const t=b.tasks[0];return (t?.steps[t.i]?.m||5)*6e4};
 /** r 是这一轮倒计时从什么时候开始。走完还没做完，加护减 1，重新倒计时，再没做完再减，直到加护为 0 */
 function fateLate(b,now){let hit=fateTrack(b,now);const f=b.fate;while(f&&f.step&&f.g>0&&now>=(f.r||f.at)+span(b)){f.r=(f.r||f.at)+span(b);grace(b,-1);hit=true}return hit}
 let fate=null,seenG=null;
-function drawFate(){const f=fate;$('fate').hidden=!f||!(f.g||tasks.length);if(!f){$('fuse').hidden=true;petals.grow(0);return}
-  const put=(e,x,up)=>{e.textContent=x;if(up){e.classList.remove('up');void e.offsetWidth;e.classList.add('up')}};
-  if(f.g!=seenG){const up=seenG!=null&&f.g>seenG,down=seenG!=null&&f.g<seenG,wait=clearing-Date.now()-450;if(up&&wait>0){setTimeout(drawFate,wait+10)}else{seenG=f.g;put($('grace'),f.g||down?`加护 ${f.g}`:'',up);if(down){const e=$('grace');e.classList.remove('down');void e.offsetWidth;e.classList.add('down');setTimeout(()=>{e.classList.remove('down');if(!seenG)e.textContent=''},1300)}}}
+function drawFate(){const f=fate,now=(frozen?.l||tasks)[0];$('name').textContent=now?.title||'';$('name').className='';$('name').className=$('name').scrollWidth>$('name').clientWidth?'long':'';$('fate').hidden=!(f?.g||now);if(!f){$('fuse').hidden=true;petals.grow(0);return}
+  // 加护变了：和屏里的字一样，从乱码里逐字定住；做完一步时和 _CLEAR._ 一起出来。减的时候先是红的
+  if(f.g!=seenG){const wait=clearing-CLEAR+OUT-Date.now();if(seenG!=null&&f.g>seenG&&wait>0)setTimeout(drawFate,wait+10);
+    else{const e=$('grace'),x=n=>n?`加护 ${n}`:'',down=seenG!=null&&f.g<seenG,first=seenG==null;seenG=f.g;e.classList.toggle('down',down);if(down)setTimeout(()=>e.classList.remove('down'),1200);
+      if(first)e.textContent=x(f.g);else{const n=document.createTextNode('');e.replaceChildren(n);settle(n,x(f.g),700,()=>n.isConnected)}}}
   petals.grow(seenG||0);
-  const all=span({tasks}),rest=f.step?(f.r||f.at)+all-Date.now():0,left=rest/all,u=$('fuse'),s=Math.max(0,Math.ceil(rest/1000));$('clock').hidden=!f.step;$('clock').classList.toggle('late',rest<=0);$('time').textContent=`${s/60|0}:${String(s%60).padStart(2,'0')}`;u.hidden=!(left>0);u.style.width=`calc((100% - 4px)*${Math.min(1,left).toFixed(4)})`;u.classList.toggle('near',left<1/6)}
+  const all=span({tasks}),rest=f.step?(f.r||f.at)+all-Date.now():0,left=rest/all,u=$('fuse'),s=Math.max(0,Math.ceil(rest/1000));$('clock').hidden=!f.step;$('clock').classList.toggle('late',rest<=0);$('time').textContent=`${s/60|0}:${String(s%60).padStart(2,'0')}`;u.hidden=!(left>0);u.style.width=`calc((100% - 4px)*${Math.max(0,Math.min(1,(rest-1000)/all)).toFixed(4)})`;u.classList.toggle('near',left<1/6)}
 setInterval(()=>{if(!document.hidden)drawFate()},1000);
 /** 改这一步的时间：5 分钟以内一次 1 分钟，30 分钟以内一次 5 分钟，再往上一次 10 分钟 */
 {const next=(m,by)=>{const g=by>0?(m<5?1:m<30?5:10):(m<=5?1:m<=30?5:10);return Math.max(1,Math.min(180,by>0?(Math.floor(m/g)+1)*g:(Math.ceil(m/g)-1)*g))};let shut;
@@ -451,7 +456,8 @@ $('bPlan').onclick=plan;$('bSay').onclick=issue;
 $('bDone').onclick=()=>{const c=cur(),t=tasks[0];if(!c||wait)return;const last=lastOne(t);clear(last&&t,tasks,c.s);op({t:'done',s:c.s});undo(last?{t:'undo',x:t.id,gone:{task:t,at:0,done:true}}:{t:'go',x:t.id,s:c.s})};
 const lastOne=t=>t.steps.every((x,k)=>x.d||k==t.i); // 做完这一步，整件事就做完了
 $('bStop').onclick=()=>{const x=wait;wait='';draw();act({t:'drop',x}).catch(()=>{})};
-$('bStuck').onclick=()=>{const c=cur();if(!c||wait)return;undo();const id=wait=newId();draw();
+/** 这一步做不动，让 LLM 换成几个更小的步骤。在列表里点现在这一步 */
+function smaller(){const c=cur();if(!c||wait)return;undo();const id=wait=newId();draw();
   act({t:'stuck',id,s:c.s}).catch(e=>{wait='';draw();tell(e.message,1)});setTimeout(()=>{if(wait==id){wait='';draw();tell('LLM 没有回应',1)}},200000)};
 $('pause').onclick=()=>op({t:'pause',v:!paused});$('bGo').onclick=()=>op({t:'pause',v:false});
 $('in').oninput=()=>{const i=$('in'),a=i.selectionStart,y=scrollY;fill(i.value);i.setSelectionRange(a,a);scrollTo(0,y)};
@@ -509,7 +515,7 @@ $('dlg').querySelector('form').onsubmit=async e=>{e.preventDefault();const base=
 $('gear').onclick=openCfg;
 // 看提示词：手表和试用页发给 LLM 的就是这三份文件
 $('eye').onclick=async()=>{const w=$('words');w.textContent='';$('seen').showModal();w.focus();
-  try{for(const [n,t] of [['rule','每次都带'],['plan','纺织'],['split','解读']]){const r=await fetch(`watch/assets/${n}.txt`,{cache:'no-cache'});if(!r.ok)throw 0;const x=(await r.text()).trim();w.append(el('h2','',t),x+'\n\n')}}catch{w.textContent='读不到提示词'}};
+  try{for(const [n,t] of [['rule','每次都带'],['plan','纺织'],['split','拆小']]){const r=await fetch(`watch/assets/${n}.txt`,{cache:'no-cache'});if(!r.ok)throw 0;const x=(await r.text()).trim();w.append(el('h2','',t),x+'\n\n')}}catch{w.textContent='读不到提示词'}};
 $('seenShut').onclick=()=>$('seen').close();
 for(const d of document.querySelectorAll('dialog')){let out=false;const far=e=>{const r=d.getBoundingClientRect();return e.target==d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};d.onpointerdown=e=>{out=far(e)};d.onclick=e=>{if(out&&far(e))d.close()}} // 点窗口外面就关；从里面拖选文字到外面松手不算
 async function sendMem(x){const c=[...x],g=newId(),n=Math.max(1,Math.ceil(c.length/600));for(let k=0;k<n;k++)await send({t:'mem',id:newId(),g,k,n,x:c.slice(k*600,k*600+600).join('')})} // 分成每份 600 字，中转站一条消息有上限

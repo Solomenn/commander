@@ -11,7 +11,7 @@ import java.util.UUID;
  * 任务表，存在手表上，iPhone 和 Mac 显示的是它的副本。
  * 排第一的任务是正在做的；每个任务是 {id, title, who, steps:[{s, x, m}], i}：
  *   s 步骤编号，x 正文，m 大约几分钟，d 做完了，i 正在做第几步（从 0 数）。步骤的先后从不变动，先做后面的一步时只是 i 指过去。
- *   点“解读”拆出来的小步还带着 p、px：原来那一步的编号和正文。算进度时，同一个 p 的几小步合起来算 1 步。
+ *   拆小拆出来的小步还带着 p、px：原来那一步的编号和正文。算进度时，同一个 p 的几小步合起来算 1 步。
  */
 final class Tasks {
 
@@ -150,7 +150,7 @@ final class Tasks {
         save(st, a);
     }
 
-    /** 完成编号是 s 的这一步。s 不是正在做的那一步时不动，返回 false（例如 iPhone 和手表先后都点了已执行）。 */
+    /** 完成编号是 s 的这一步。s 不是正在做的那一步时不动，返回 false（例如 iPhone 和手表先后都点了 CLEAR ）。 */
     static synchronized boolean done(Store st, String s) {
         try {
             JSONArray a = all(st);
@@ -196,7 +196,7 @@ final class Tasks {
         save(st, b);
     }
 
-    /** 不要解读拆出来的几小步了，并回原来的一步。p 是原来那一步的编号 */
+    /** 不要拆小拆出来的几小步了，并回原来的一步。p 是原来那一步的编号 */
     static synchronized void join(Store st, String id, String p) throws Exception {
         JSONArray a = all(st);
         for (int k = 0; k < a.length(); k++) {
@@ -247,7 +247,7 @@ final class Tasks {
         move(st, id, false);
     }
 
-    /** 改做编号是 s 的那一步，任务也挪到第一个。这一步做过的话变回没做，用来退回点错的已执行 */
+    /** 改做编号是 s 的那一步，任务也挪到第一个。这一步做过的话变回没做，用来退回点错的 CLEAR */
     static synchronized void go(Store st, String id, String s) throws Exception {
         JSONArray a = all(st);
         for (int k = 0; k < a.length(); k++) {
@@ -327,7 +327,7 @@ final class Tasks {
         save(st, all(st));
     }
 
-    // ---- 提醒：看过这一步之后，过了它大约要的时间还没点已执行，就再震一次 ----
+    // ---- 提醒：看过这一步之后，过了它大约要的时间还没点 CLEAR ，就再震一次 ----
 
     static boolean opened(Store st, JSONObject step) { return step != null && step.optString("s").equals(st.p.getString("opened", "")); }
 
