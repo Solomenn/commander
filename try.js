@@ -3,10 +3,10 @@
 // 对应手表上的 Tasks.java、Store.java（记忆）、Llm.java、Link.java。
 {
 const W=mem.get('watch')||{tasks:[],rev:0,paused:false,mem:'',mrev:0,base:'',model:'',key:''};
-W.set||={vib:2,snd:1,nud:3,lock:1};fresh(W.tasks);
+W.set||={vib:2,snd:1,nud:3,lock:1};fresh(W.tasks);W.fate||={g:0,k:0,day:'',step:'',at:0,n:0};
 const keep=()=>mem.set('watch',W);
 const out=m=>{line=line.then(()=>handle({f:'w',...m})).catch(e=>console.error(e))};
-const sync=ack=>{W.rev++;keep();out({t:'tasks',rev:W.rev,k:0,n:1,a:structuredClone(W.tasks),pause:W.paused,set:W.set,ack});if(W.told!=W.mrev)sendM()};
+const sync=ack=>{fateTrack(W,Date.now());W.rev++;keep();out({t:'tasks',rev:W.rev,k:0,n:1,a:structuredClone(W.tasks),pause:W.paused,set:W.set,fate:structuredClone(W.fate),ack});if(W.told!=W.mrev)sendM()};
 const sendM=()=>{W.told=W.mrev;keep();out({t:'mem',r:W.mrev,k:0,n:1,x:W.mem})};
 
 // ---- 任务表 ----
@@ -44,7 +44,7 @@ const st=(id,s,x='')=>out({t:'st',id,s,x});
 const off=new Set(); // 点了不拆、不等的消息编号
 const on={
   drop(m){off.add(m.x)},
-  hi(m){out({t:'on',id:m.id,m:W.model,r:W.mrev});if(m.rev!=W.rev){W.rev--;sync('')}if(m.mrev!=W.mrev)sendM()},
+  hi(m){if(fateKarma(W,Date.now()))W.rev++;out({t:'on',id:m.id,m:W.model,r:W.mrev});if(m.rev!=W.rev){W.rev--;sync('')}if(m.mrev!=W.mrev)sendM()},
   say(m){st(m.id,'got')},
   async plan(m){st(m.id,'got');try{const o=await plan(m.x);if(off.has(m.id))return;if(!o.tasks?.length)return st(m.id,'ask',cut(o.ask,200));
     (o.remember||[]).slice(0,5).forEach(learn);
@@ -59,6 +59,7 @@ for(const k of ['done','first','go','del','pause','undo','join','move','set'])on
   if(k=='del'&&t&&prog(t).done){const g=prog(t);log(`停下：${t.title}，做完 ${g.done}/${g.n}`)}
   if(k=='undo'){const l=W.mem.split('\n'),x=W.gone?.task;if(x?.id==m.x&&isLog(l.at(-1))&&l.at(-1).includes(x.title))setM(l.slice(0,-1).join('\n'))}
   OPS[k](W,m);if(k=='done'&&t&&!W.tasks.includes(t))log(`已执行：${t.title}`);sync(m.id)};
+setInterval(()=>{if(fateKarma(W,Date.now()))sync('')},3000); // 到 30 分钟就加业
 send=async o=>{setTimeout(()=>on[o.t](structuredClone(o)))};
 listen=()=>{since0=0};
 }
