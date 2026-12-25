@@ -43,43 +43,60 @@ final class Tasks {
 
     private static JSONObject stepOf(JSONObject t) { return t == null ? null : t.optJSONArray("steps").optJSONObject(t.optInt("i")); }
 
-    // ---- 加护和业：做完一步，加护加 1 层，最多 9 层；一步下达后每满 30 分钟还没做完，业加 5 层，最多 100 层 ----
-    // 加护满 9 层时不再加业；同一步最多加 4 次，睡着了不会一直加；暂停时不计时；每天零点两样都从 0 开始。
-
-    private static final long HALF = 30 * 60000L;
+    // ---- 加护：做完一步加 1 层，最多 9 层；倒计时走完还没做完，减 1 层，重新倒计时，直到 0 层。暂停时不计时；每天零点从 0 开始 ----
 
     private static String today() { return new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.CHINA).format(new java.util.Date()); }
 
     static JSONObject fate(Store st) throws Exception {
-        return new JSONObject().put("g", st.p.getInt("fg", 0)).put("k", st.p.getInt("fk", 0)).put("day", st.p.getString("fday", ""))
-            .put("step", st.p.getString("fstep", "")).put("at", st.p.getLong("fat", 0)).put("n", st.p.getInt("fn", 0));
+        return new JSONObject().put("g", st.p.getInt("fg", 0)).put("day", st.p.getString("fday", ""))
+            .put("step", st.p.getString("fstep", "")).put("r", round(st));
     }
 
     private static void grace(Store st, int by) { st.p.edit().putInt("fg", Math.max(0, Math.min(9, st.p.getInt("fg", 0) + by))).apply(); }
 
-    /** 换了一步，或到了新的一天：从现在重新计 30 分钟 */
+    /** 换了一步，或到了新的一天：从现在重新倒计时 */
     private static boolean track(Store st) {
         JSONObject s = step(st);
         String now = s == null ? "" : s.optString("s"), day = today();
         boolean fresh = !day.equals(st.p.getString("fday", ""));
         if (!fresh && now.equals(st.p.getString("fstep", ""))) return false;
-        android.content.SharedPreferences.Editor e = st.p.edit().putString("fday", day).putString("fstep", now).putLong("fat", System.currentTimeMillis()).putInt("fn", 0);
-        if (fresh) e.putInt("fg", 0).putInt("fk", 0);
+        android.content.SharedPreferences.Editor e = st.p.edit().putString("fday", day).putString("fstep", now).putLong("fr", System.currentTimeMillis());
+        if (fresh) e.putInt("fg", 0);
         e.apply();
         return true;
     }
 
-    /** 下一次加业的时刻；没有就是 0 */
-    static long karmaAt(Store st) { int n = st.p.getInt("fn", 0); return step(st) == null || n >= 4 ? 0 : st.p.getLong("fat", 0) + HALF * (n + 1); }
+    /** 这一轮倒计时从什么时候开始 */
+    private static long round(Store st) { return st.p.getLong("fr", 0); }
 
-    /** 到时间了就加业。0 什么都没变；1 变了，但没加业；2 加了业。变了就换版本号，关着的页面下次打开也能收到 */
-    static synchronized int karma(Store st) {
-        int hit = track(st) ? 1 : 0;
-        for (long at; (at = karmaAt(st)) > 0 && System.currentTimeMillis() >= at - 2000; ) {
-            boolean safe = st.p.getInt("fg", 0) >= 9;
-            st.p.edit().putInt("fn", st.p.getInt("fn", 0) + 1).putInt("fk", Math.min(100, st.p.getInt("fk", 0) + (safe ? 0 : 5))).apply();
-            hit = safe ? Math.max(hit, 1) : 2;
+    /** 现在这一步给多少毫秒 */
+    private static long span(Store st) { JSONObject s = step(st); return 60000L * Math.max(1, s == null ? 5 : s.optInt("m", 5)); }
+
+    /** 这一轮倒计时什么时候走完；没有步骤就是 0 */
+    static long lateAt(Store st) { return step(st) == null ? 0 : round(st) + span(st); }
+
+    /** 下一次要减加护的时刻；没有步骤，或加护已经是 0，就是 0 */
+    static long dueAt(Store st) { return st.p.getInt("fg", 0) > 0 ? lateAt(st) : 0; }
+
+    /** 改一步的时间；只有数字不同的其他步也跟着改，例如第 7 题改成 20 分钟，后面几题也是 */
+    static synchronized void time(Store st, String id, String s, int m) throws Exception {
+        JSONArray a = all(st);
+        for (int k = 0; k < a.length(); k++) {
+            if (!a.getJSONObject(k).optString("id").equals(id)) continue;
+            JSONArray l = a.getJSONObject(k).getJSONArray("steps");
+            String like = null;
+            for (int j = 0; j < l.length(); j++) if (l.getJSONObject(j).optString("s").equals(s)) like = l.getJSONObject(j).optString("x").replaceAll("\\d+", "");
+            for (int j = 0; j < l.length(); j++) if (!l.getJSONObject(j).has("d") && l.getJSONObject(j).optString("x").replaceAll("\\d+", "").equals(like)) l.getJSONObject(j).put("m", Math.max(1, Math.min(180, m)));
         }
+        save(st, a);
+        if (!s.equals(st.p.getString("fstep", ""))) return;
+        if (st.p.getLong("nudgeAt", 0) > 0 && lateAt(st) > System.currentTimeMillis()) st.p.edit().putLong("nudgeAt", lateAt(st)).apply();
+    }
+
+    /** 倒计时走完就减 1 层加护，重新倒计时，再走完再减，直到加护为 0。0 什么都没变；1 换了一步或换了一天；2 减了加护。变了就换版本号，关着的页面下次打开也能收到 */
+    static synchronized int late(Store st) {
+        int hit = track(st) ? 1 : 0;
+        while (dueAt(st) > 0 && System.currentTimeMillis() >= dueAt(st) - 1000) { st.p.edit().putLong("fr", lateAt(st)).apply(); grace(st, -1); hit = 2; }
         if (hit > 0) st.p.edit().putInt("rev", st.p.getInt("rev", 0) + 1).apply();
         return hit;
     }
@@ -145,7 +162,7 @@ final class Tasks {
             grace(st, 1);
             int next = next(t);
             if (next >= 0) t.put("i", next);
-            else { a.remove(0); gone(st, was, 0); st.p.edit().putBoolean("goneDone", true).apply(); st.push("", "致... " + t.optString("who") + "，“" + t.optString("title") + "”已执行。此乃指令之意。"); st.log("已执行：" + t.optString("title")); }
+            else { a.remove(0); gone(st, was, 0); st.p.edit().putBoolean("goneDone", true).apply(); st.push("", "致... “" + t.optString("title") + "”已执行。此乃指令之意。"); st.log("已执行：" + t.optString("title")); }
             save(st, a);
             return true;
         } catch (Exception e) { return false; }

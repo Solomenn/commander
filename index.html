@@ -24,13 +24,13 @@ body{max-width:540px;min-height:100dvh;margin:auto;padding:max(18px,env(safe-are
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:2px solid var(--gold);outline-offset:3px}input:focus-visible,textarea:focus-visible{outline:0}
 #loom{position:fixed;inset:0;width:100%;height:100%;z-index:-1;-webkit-mask:radial-gradient(110% 80% at 50% 34%,#000 15%,#0000 88%);mask:radial-gradient(110% 80% at 50% 34%,#000 15%,#0000 88%)}
-/* 屏的左下是加护，右下是业；最底下一根线，30 分钟烧完，烧完就加业 */
-#fate{position:absolute;left:18px;right:18px;bottom:12px;display:flex;justify-content:space-between;line-height:1.2;color:#5DBBFF;text-shadow:0 0 8px #1E8BFF}#karma{color:#FF6A5E;text-shadow:0 0 8px #E0281E}
-#fate .up{animation:up .7s steps(9)}@keyframes up{0%{color:#FFF;transform:translateY(-10px) scale(1.5)}40%{color:#FFF}}#grace{transform-origin:0 100%}#karma{transform-origin:100% 100%}
+/* 屏的左下是加护；最底下一根线跟着倒计时变短 */
+#fate{position:absolute;left:18px;right:18px;bottom:12px;display:flex;justify-content:space-between;line-height:1.2;color:#5DBBFF;text-shadow:0 0 8px #1E8BFF}
+#fate .up{animation:up .7s steps(9)}@keyframes up{0%{color:#FFF;transform:translateY(-10px) scale(1.5)}40%{color:#FFF}}#fate .down{animation:down 1.2s steps(10)}@keyframes down{0%,60%{color:#FF6A5E;text-shadow:0 0 8px #E0281E}}#grace{transform-origin:0 100%}
+/* 中间是这一步还剩多久，点一下出现减号和加号 */
+#fate{align-items:flex-end}#grace,#fate::after{content:'';flex:1}#clock{display:flex;color:#4FA9B6;text-shadow:none}#clock button{padding:14px 8px 0;margin-top:-14px;min-width:34px;line-height:1.2}#clock button:hover{color:#D6FFFF}#clock.late{color:#FF6A5E}
 #fuse{position:absolute;left:2px;bottom:2px;height:2px;background:#4FA9B6}#fuse.near{background:#FF6A5E;box-shadow:0 0 8px #E0281E}
 #petals{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
-/* 加业：机身被红绳往下一拽 */
-#dev.sin{animation:sin .9s cubic-bezier(.2,0,.1,1)}@keyframes sin{0%{transform:none}14%{transform:translateY(12px) rotate(-.5deg);filter:brightness(.4)}30%{transform:translateY(5px) rotate(.35deg)}48%{transform:translateY(9px) rotate(-.15deg)}100%{transform:none}}
 #fx{position:absolute;inset:0;width:100%;height:100%}
 #app{display:grid;gap:28px;align-items:start}#left,#right{min-width:0}
 .gap{flex:1}
@@ -39,11 +39,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
 /* ---- 终端：在暗处，只被自己的屏照亮 ---- */
 #left{position:relative}#left::before{content:'';position:absolute;z-index:-1;left:-30%;right:-30%;top:-90px;height:640px;background:radial-gradient(closest-side,#12B4DC2B,#12B4DC00);animation:lamp 6s steps(20) infinite;pointer-events:none}@keyframes lamp{50%{opacity:.55}}@media (max-width:979px){#left::before{left:-18px;right:-18px}}
-#dev{position:relative;isolation:isolate;padding:16px 16px 28px}#shell{position:absolute;z-index:-1;pointer-events:none}
+#dev{position:relative;isolation:isolate;padding:16px 16px 18px}#shell{position:absolute;z-index:-1;pointer-events:none}
 header{display:flex;align-items:center;min-height:44px;margin:0 6px 0 0}
 #dev .ic{color:#4C5B70}#dev .ic:hover{color:#0B1118}
 #dot{display:block;height:24px;color:#7E8CA0}#dot .face{fill:none}#dot.on{color:var(--ink)}#dot.on .face{fill:#19A9C9}#dot.on .off{display:none}
-#term{position:relative;height:min(300px,37dvh);min-height:220px;background:#02070A;color:#D6FFFF;text-shadow:var(--glow);display:flex;flex-direction:column;overflow:hidden;box-shadow:inset 0 0 0 2px #1C1A16,inset 0 6px 0 #0008,inset 0 0 44px #12B4DC3D,0 0 30px #12B4DC66;animation:on .5s steps(9)}
+#term{position:relative;height:min(300px,37dvh);min-height:220px;background:#02070A;color:#D6FFFF;text-shadow:var(--glow);display:flex;flex-direction:column;overflow:hidden;box-shadow:inset 0 0 0 2px #1C1A16,inset 0 6px 0 #0008,inset 0 0 44px #12B4DC3D;animation:on .5s steps(9)}
 @keyframes on{0%,45%{clip-path:inset(49.5% 0);filter:brightness(4)}100%{clip-path:inset(0);filter:none}}
 #view{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;width:100%;overflow:auto;padding:18px 22px 30px}
 #bar b{flex:0 0 100%;text-align:center;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;min-height:12px;color:#4FA9B6}
@@ -57,11 +57,11 @@ header{display:flex;align-items:center;min-height:44px;margin:0 6px 0 0}
 /* 指令到了：画面横着抖两下，一道亮线从上扫到下 */
 #term.hit #view{animation:jit .28s steps(1)}@keyframes jit{0%{transform:translateX(-9px)}25%{transform:translateX(7px)}50%{transform:translateX(-4px)}75%{transform:translateX(2px)}}
 #term.hit::before{content:'';position:absolute;left:0;right:0;top:-70px;height:60px;background:linear-gradient(#12B4DC00,#7FE9FF55);border-bottom:2px solid #D6FFFF;animation:swp .62s linear}@keyframes swp{to{transform:translateY(560px)}}
-/* 两个键在黑面板里，平涂，主键亮 */
-#stepActs{display:flex;gap:6px;margin-top:14px}
+/* 两个键在黑面板里，平涂，一圈像素线，四角缺一格；主键亮 */
+#stepActs{display:flex;gap:8px;margin:12px 2px 0}
 #stepActs.keep[hidden]{display:flex!important;opacity:.3;pointer-events:none}
-#stepActs button{flex:1;min-height:56px;font-size:24px;line-height:1;color:#A9BBD0;background:#1A222D}
-#stepActs #bDone,#stepActs #bGo{flex:1.6;color:#F2F7FC;background:#26507F}
+#stepActs button{flex:1;min-height:56px;font-size:24px;line-height:1;color:#A9BBD0;background:#151C26;box-shadow:0 -2px 0 #364354,0 2px 0 #364354,-2px 0 0 #364354,2px 0 0 #364354}
+#stepActs #bDone,#stepActs #bGo{flex:1.6;color:#F2F7FC;background:#234A75;box-shadow:0 -2px 0 #6FA3D8,0 2px 0 #6FA3D8,-2px 0 0 #6FA3D8,2px 0 0 #6FA3D8}
 #stepActs button:hover{background:#263140}#stepActs #bDone:hover,#stepActs #bGo:hover{background:#30639B}#stepActs button:active,#stepActs #bDone:active{background:#DCE5EE;color:#0B1118}
 
 /* ---- 写事情的地方：没有框，只有一条线 ---- */
@@ -76,7 +76,7 @@ header{display:flex;align-items:center;min-height:44px;margin:0 6px 0 0}
 #fine .w0 i{background-size:12px 12px}#fine .w1 i{background-size:6px 6px}#fine .w2 i{background-size:4px 4px}
 #fine button:hover i{opacity:.7}#fine [aria-checked=true] i{opacity:1;box-shadow:0 0 0 2px #000,0 0 0 4px var(--gold)}
 #bSay{min-height:44px;padding:0 18px;color:var(--mute)}#bSay:hover{color:var(--lit)}
-#bPlan,.row button:last-child,#plans form button{min-height:44px;padding:0 26px;background:var(--ivory);color:var(--ink)}
+#bPlan,.row button:last-child,#plans form button{min-height:44px;box-shadow:0 -2px 0 #AEB8C4,0 2px 0 #AEB8C4,-2px 0 0 #AEB8C4,2px 0 0 #AEB8C4;padding:0 26px;background:var(--ivory);color:var(--ink)}
 #bPlan:hover,.row button:last-child:hover{background:var(--lit)}#bPlan:active{background:var(--gold)}
 
 /* ---- 任务：每个任务是一条正在织的布 ---- */
@@ -102,7 +102,7 @@ header{display:flex;align-items:center;min-height:44px;margin:0 6px 0 0}
 #list .o{display:flex;justify-content:flex-end;margin-right:-10px}
 
 /* ---- 窗口 ---- */
-dialog{margin:auto;width:min(440px,calc(100vw - 36px));max-height:calc(100dvh - 36px);overflow:auto;border:0;background:linear-gradient(#DDB45F 0 6px,#9C7434 6px 10px,#0A0D13 10px) 0 0/100% 12px no-repeat,#0D131B;color:var(--ivory);padding:34px 26px 24px}
+dialog{margin:auto;width:min(440px,calc(100vw - 36px));max-height:calc(100dvh - 36px);overflow:auto;border:0;background:linear-gradient(#C2A566,#C2A566) 0 0/100% 8px no-repeat,#0D131B;color:var(--ivory);padding:34px 26px 24px}
 dialog::backdrop{background:#000C}dialog[open]{animation:on .3s steps(7)}
 .set{display:flex;align-items:center;min-height:48px}.set>span{flex:1;color:var(--mute)}.seg{display:flex}
 .seg button{min-width:52px;min-height:44px;color:#7F7A6B}.seg button:hover{color:var(--ivory)}.seg [aria-checked=true]{color:var(--lit);background:linear-gradient(var(--gold),var(--gold)) 50% calc(100% - 7px)/24px 2px no-repeat}
@@ -139,7 +139,7 @@ input{display:block;width:100%;min-height:42px;padding:4px 0;font:inherit;font-s
   <button class="ic" id="copy" aria-label="复制配对链接" title="复制配对链接"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/></svg></button>
   <button class="ic" id="gear" aria-label="LLM 接口" title="LLM 接口"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><rect x="13" y="4" width="6" height="6"/><rect x="5" y="14" width="6" height="6"/></svg></button>
 </header>
-<section id="term"><canvas id="fx" aria-hidden="true"></canvas><div id="view" aria-live="polite"></div><div id="fate" hidden><span id="grace"></span><span id="karma"></span></div><i id="fuse" hidden></i></section>
+<section id="term"><canvas id="fx" aria-hidden="true"></canvas><div id="view" aria-live="polite"></div><div id="fate" hidden><span id="grace"></span><span id="clock"><button id="less" aria-label="减少时间" hidden>−</button><button id="time" aria-label="这一步的时间，点一下可以改"></button><button id="more" aria-label="增加时间" hidden>+</button></span></div><i id="fuse" hidden></i></section>
 <div class="acts" id="stepActs" hidden><button id="bStuck">解读</button><button id="bDone">已执行</button><button id="bStop" hidden>作罢</button><button id="bGo" hidden>睁开双目</button></div>
 </div>
 <div id="mid"><p id="say" role="status"></p><button id="undo" hidden>撤回</button></div>
@@ -233,8 +233,6 @@ const snd=(()=>{let a,out,hiss,bed=null,loop=0;const on=()=>!mem.get('mute',0)&&
     arrive(){if(!ok())return;hush();bed=run(1680,.1);for(const t of [0,400,820,1200,1320,1440,1560])beep(t)},
     /** _CLEAR._ 定住时：哔哔 */
     clear(){hush();if(!ok())return;beep(860);beep(966)},
-    /** 加业：三声慢的，越来越低 */
-    karma(){if(!ok())return;bed||run(900,.06);for(const [t,f] of [[0,440],[260,330],[520,220]]){const o=a.createOscillator(),g=a.createGain(),s=a.currentTime+t/1000;o.type='sawtooth';o.frequency.value=f;g.gain.setValueAtTime(.16,s);g.gain.linearRampToValueAtTime(0,s+(t>500?.5:.18));o.connect(g);g.connect(out);o.start(s);o.stop(s+.55);beep(t,60,.05)}},
     /** 纺织：织机一直转，隔一会儿哔一声 */
     weave(v){if(!v){if(loop){clearInterval(loop);loop=0;if(a)hush()}return}if(loop)return;let n=0;const f=()=>{if(!ok())return;if(n%2==0)bed=run(3300,.075);if(n++%2)beep(300+Math.random()*700,95,.07)};f();loop=setInterval(f,1600)}}})();
 document.addEventListener('pointerdown',e=>{if(e.target.closest?.('button'))setTimeout(()=>snd.tap())});
@@ -252,12 +250,12 @@ function prog(t){const g=new Map();t.steps.forEach((x,k)=>{const v=k==t.i?' n':x
 function bar(t){const g=prog(t);return g.n>12?[el('span','',`${g.at}/${g.n}`)]:g.st.map(c=>el('div','b'+c))}
 let booted=false;
 /** 背景是织布机上的经线：平时微微震动；指令到了，亮点顺着线落下来；纺织时梭子来回穿 */
-const loom=(()=>{const c=$('loom'),x=c.getContext('2d'),GAP=18;let w=0,h=0,e=0,last=0,beads=[],raf=0,red=[];
+const loom=(()=>{const c=$('loom'),x=c.getContext('2d'),GAP=18;let w=0,h=0,e=0,last=0,beads=[],raf=0;
   const size=()=>{w=c.width=innerWidth;h=c.height=innerHeight;if(still)paint(0)};
   const off=(k,y,t)=>Math.sin(y*.012+k*1.7+t*.0011)*(.5+e*3)+Math.sin(y*.05+k*.9+t*.021)*e*4;
   function paint(t){x.clearRect(0,0,w,h);x.fillStyle='#222C39';const n=Math.ceil(w/GAP),STEP=e>.03?8:24;
-    for(let k=0;k<=n;k++){x.globalAlpha=k%4?.5:.95;const r=red.includes(k);x.fillStyle=r?'#C4281E':'#222C39';if(r)x.globalAlpha=.9;for(let y=0;y<h;y+=STEP)x.fillRect(Math.round(k*GAP+off(k,y,t)),y,r?2:1,STEP)}
-    x.globalAlpha=1;for(const b of beads){x.fillStyle=b.red?'#8E1A12':'#0E6E86';x.fillRect(Math.round(b.k*GAP+off(b.k,b.y,t))-1,b.y-70,2,70);x.fillStyle=b.red?'#FFC2BA':'#D6FFFF';x.fillRect(Math.round(b.k*GAP+off(b.k,b.y,t))-1,b.y-10,3,14)}
+    for(let k=0;k<=n;k++){x.globalAlpha=k%4?.5:.95;for(let y=0;y<h;y+=STEP)x.fillRect(Math.round(k*GAP+off(k,y,t)),y,1,STEP)}
+    x.globalAlpha=1;for(const b of beads){x.fillStyle='#0E6E86';x.fillRect(Math.round(b.k*GAP+off(b.k,b.y,t))-1,b.y-70,2,70);x.fillStyle='#D6FFFF';x.fillRect(Math.round(b.k*GAP+off(b.k,b.y,t))-1,b.y-10,3,14)}
     if(busy()){const T=1100,p=(t%T)/T,dir=(t/T|0)%2,X=(dir?1-p:p)*(w+160)-80,Y=h-(w<980?22:26);x.fillStyle='#5A6777';for(let k=0;k<4;k++)x.fillRect(0,Y+9+k*5,w,1);x.fillRect(dir?X:0,Y,dir?w-X:X,1);x.fillStyle=w<980?'#9A7A3C':'#DCE5EE';x.fillRect(X-22,Y-3,44,7);x.fillRect(X-28,Y-1,56,3)}}
   const busy=()=>!!wait||plans.some(p=>!p.ask&&!p.err&&(p.got||online));
   function tick(t){raf=requestAnimationFrame(tick);if(still){if(last!=-1){last=-1;e=0;beads=[];paint(0)}return}if(last==-1)last=t;const on=e>.03||beads.length||busy();if(t-last<(on?32:110))return;const d=Math.min(100,t-last);last=t;if(busy())e=Math.max(e,.22);
@@ -265,10 +263,6 @@ const loom=(()=>{const c=$('loom'),x=c.getContext('2d'),GAP=18;let w=0,h=0,e=0,l
   return {start(){size();addEventListener('resize',size);raf=requestAnimationFrame(tick);
       document.addEventListener('visibilitychange',()=>{cancelAnimationFrame(raf);if(!document.hidden)raf=requestAnimationFrame(tick)})},
     stir(v){e=Math.max(e,v)},
-    /** 业每 5 层，身后就有一根线变成红绳；散在各处 */
-    karma(k){const n=Math.min(20,Math.ceil(k/5));if(n==red.length)return;const m=Math.ceil(innerWidth/GAP),o=[];for(let j=0;o.length<Math.min(n,m)&&j<m*3;j++){const q=(j*7+3)%m;if(!o.includes(q))o.push(q)}red=o;paint(performance.now())},
-    /** 加业：红光顺着每根红绳落下来 */
-    sin(){e=1;if(!still)for(const k of red)for(let j=0;j<3;j++)beads.push({k,y:-j*150-Math.random()*60,v:1.1+Math.random()*.4,red:true})},
     pulse(){e=Math.max(e,.8);if(still)return;const n=Math.ceil(w/GAP);for(let k=0;k<Math.min(14,n/2);k++)beads.push({k:Math.random()*n|0,y:-Math.random()*260,v:.9+Math.random()*.7})}}})();
 let clearing=0; // 显示 _CLEAR._ 到什么时候
 let fin=''; // 整件事做完的那句话，显示完 _CLEAR._ 后出现几秒
@@ -280,7 +274,7 @@ function clear(done,l,s){frozen={l,s};loom.stir(.7);snd.clear();$('stepActs').cl
   if(still)p.textContent=X;else{const f=()=>{if(me!=run)return;const t=performance.now()-t0-330,k=t/48|0;
     if(t>1020){p.textContent='\u00a0';return}
     p.textContent=t<0?'\u00a0':[...X].map((c,n)=>n<k-3?c:n<=k?junk():'\u00a0').join('');if(k>=X.length+3&&!p.className){p.className='lit'}setTimeout(f,36)};f()}
-  if(done){const x=fin=`致... ${done.who}，“${done.title}”已执行。此乃指令之意。`;setTimeout(()=>{if(fin==x){fin='';draw()}},CLEAR+4600)}}
+  if(done){const x=fin=`致... “${done.title}”已执行。此乃指令之意。`;setTimeout(()=>{if(fin==x){fin='';draw()}},CLEAR+4600)}}
 function term(){$('stepActs').classList.toggle('keep',!!(tasks.length||fin||Date.now()<clearing)); // 按键暂时不能按时留着位置，下面的东西不跳
   if(Date.now()<clearing)return;
   const c=cur(),busy=wait||!c&&!fin&&!paused&&plans.some(p=>p.got&&!p.ask&&!p.err);$('stepActs').hidden=!!fin||!(wait||!busy&&(c||paused&&tasks[0]));$('bStuck').hidden=$('bDone').hidden=!!wait||!(c||fin);$('bGo').hidden=!!wait||!!c;$('bStop').hidden=!wait;
@@ -289,7 +283,7 @@ function term(){$('stepActs').classList.toggle('keep',!!(tasks.length||fin||Date
   snd.weave(0);
   if(c){if(shown==c.s)return;shown=c.s;run++;
     const b=el('div'),p=el('p');b.id='bar';b.append(el('b','',tasks[0].title),...bar(tasks[0]));b.setAttribute('aria-label',`第 ${prog(tasks[0]).at} 步，共 ${prog(tasks[0]).n} 步`);p.id='txt';
-    $('view').replaceChildren(b,p);hit();decode(p,`致... ${tasks[0].who}，${c.x}`);return}
+    $('view').replaceChildren(b,p);hit();decode(p,`致... ${c.x}`);return}
   const k=paused?'合上双目':'谨遵指令之意';if(shown==k)return;shown=k;run++;
   const v=el('div');v.innerHTML=`<svg viewBox="0 0 27 24" aria-hidden="true"><path d="${FLOWER}"/></svg>`;const p=el('p','',`- ${k} -`);p.id='idle';$('view').replaceChildren(v,p);fx.set('')}
 
@@ -378,25 +372,31 @@ const OPS={
   join(b,o){const t=b.tasks.find(t=>t.id==o.x),l=t?t.steps.filter(x=>x.p==o.s):[];if(!l.length)return;t.i=t.steps.indexOf(l[0]);
     t.steps.splice(t.i,l.length,{s:o.s,x:l[0].px,m:l.reduce((n,x)=>n+x.m,0)});OPS.first(b,o)},
   pause(b,o){b.paused=o.v},
+  time(b,o){const t=b.tasks.find(t=>t.id==o.x),c=t?.steps.find(x=>x.s==o.s);if(!c)return;const same=x=>x.x.replace(/\d+/g,'');for(const x of t.steps)if(!x.d&&same(x)==same(c))x.m=o.m}, // 第 7 题改成 20 分钟，后面几题也跟着改
   set(b,o){b.set={...b.set,[o.k]:o.v}},
   go(b,o){const t=b.tasks.find(t=>t.id==o.x),k=t?t.steps.findIndex(x=>x.s==o.s):-1;if(k<0)return;if(t.steps[k].d)grace(b,-1);delete t.steps[k].d;t.i=k;OPS.first(b,o)}};
 /** 旧版存的任务没有 d（做完了）：i 前面的都算做完。旧版还会把序号写死：第8份：做完第7题 → 做完第8题 */
 const fresh=l=>{for(const t of l)for(const x of t.steps)x.x=x.x.replace(/^第(\d+)份：(.*?)第\s*\d+/,'$2第$1');for(const t of l)if(!t.v){t.v=2;t.steps.forEach((x,k)=>{if(k<t.i)x.d=true})}return l};
-// ---- 加护和业：和手表上 Tasks.java 的规则一样 ----
-const HALF=18e5,today=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}`};
+// ---- 加护：和手表上 Tasks.java 的规则一样 ----
+const today=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}`};
 /** 换了一步，或到了新的一天：从 now 重新计 30 分钟 */
-function fateTrack(b,now){const f=b.fate;if(!f)return false;const t=!b.paused&&b.tasks[0],s=t?t.steps[t.i].s:'',day=today();if(f.day!=day)Object.assign(f,{g:0,k:0,day,step:s,at:now,n:0});else if(f.step!=s)Object.assign(f,{step:s,at:now,n:0});else return false;return true}
+function fateTrack(b,now){const f=b.fate;if(!f)return false;const t=!b.paused&&b.tasks[0],s=t?t.steps[t.i].s:'',day=today();if(f.day!=day)Object.assign(f,{g:0,day,step:s,r:now});else if(f.step!=s)Object.assign(f,{step:s,r:now});else return false;return true}
 const grace=(b,by)=>{if(b.fate)b.fate.g=Math.max(0,Math.min(9,b.fate.g+by))};
-/** 每满 30 分钟没做完，业加 5 层。加护满 9 层时不加，同一步最多加 4 次 */
-function fateKarma(b,now){let hit=fateTrack(b,now);const f=b.fate;while(f&&f.step&&f.n<4&&now>=f.at+HALF*(f.n+1)){f.n++;hit=true;if(f.g<9)f.k=Math.min(100,f.k+5)}return hit}
-let fate=null,seenG=null,seenK=null;
-function drawFate(){const f=fate;$('fate').hidden=!f||!(f.g||f.k||tasks.length);if(!f){$('fuse').hidden=true;petals.grow(0);shell.light(0);loom.karma(0);return}
+/** 现在这一步给多少毫秒 */
+const span=b=>{const t=b.tasks[0];return (t?.steps[t.i]?.m||5)*6e4};
+/** r 是这一轮倒计时从什么时候开始。走完还没做完，加护减 1，重新倒计时，再没做完再减，直到加护为 0 */
+function fateLate(b,now){let hit=fateTrack(b,now);const f=b.fate;while(f&&f.step&&f.g>0&&now>=(f.r||f.at)+span(b)){f.r=(f.r||f.at)+span(b);grace(b,-1);hit=true}return hit}
+let fate=null,seenG=null;
+function drawFate(){const f=fate;$('fate').hidden=!f||!(f.g||tasks.length);if(!f){$('fuse').hidden=true;petals.grow(0);return}
   const put=(e,x,up)=>{e.textContent=x;if(up){e.classList.remove('up');void e.offsetWidth;e.classList.add('up')}};
-  if(f.g!=seenG){const up=seenG!=null&&f.g>seenG,wait=clearing-Date.now()-450;if(up&&wait>0){setTimeout(drawFate,wait+10)}else{seenG=f.g;put($('grace'),f.g?`加护 ${f.g}`:'',up)}}
-  if(f.k!=seenK){const up=seenK!=null&&f.k>seenK;seenK=f.k;put($('karma'),f.k?`业 ${f.k}`:'',up);if(up){const t=$('dev');t.classList.remove('sin');void t.offsetWidth;t.classList.add('sin');setTimeout(()=>t.classList.remove('sin'),950);loom.sin();snd.karma()}}
-  petals.grow(seenG||0);shell.light(seenG||0);loom.karma(f.k);
-  const left=f.step&&f.n<4?1-(Date.now()-f.at-HALF*f.n)/HALF:0,u=$('fuse');u.hidden=!(left>0);u.style.width=`calc((100% - 4px)*${Math.min(1,left).toFixed(4)})`;u.classList.toggle('near',left<1/6)}
-setInterval(()=>{if(!document.hidden)drawFate()},5000);
+  if(f.g!=seenG){const up=seenG!=null&&f.g>seenG,down=seenG!=null&&f.g<seenG,wait=clearing-Date.now()-450;if(up&&wait>0){setTimeout(drawFate,wait+10)}else{seenG=f.g;put($('grace'),f.g||down?`加护 ${f.g}`:'',up);if(down){const e=$('grace');e.classList.remove('down');void e.offsetWidth;e.classList.add('down');setTimeout(()=>{e.classList.remove('down');if(!seenG)e.textContent=''},1300)}}}
+  petals.grow(seenG||0);
+  const all=span({tasks}),rest=f.step?(f.r||f.at)+all-Date.now():0,left=rest/all,u=$('fuse'),s=Math.max(0,Math.ceil(rest/1000));$('clock').hidden=!f.step;$('clock').classList.toggle('late',rest<=0);$('time').textContent=`${s/60|0}:${String(s%60).padStart(2,'0')}`;u.hidden=!(left>0);u.style.width=`calc((100% - 4px)*${Math.min(1,left).toFixed(4)})`;u.classList.toggle('near',left<1/6)}
+setInterval(()=>{if(!document.hidden)drawFate()},1000);
+/** 改这一步的时间：5 分钟以内一次 1 分钟，30 分钟以内一次 5 分钟，再往上一次 10 分钟 */
+{const next=(m,by)=>{const g=by>0?(m<5?1:m<30?5:10):(m<=5?1:m<=30?5:10);return Math.max(1,Math.min(180,by>0?(Math.floor(m/g)+1)*g:(Math.ceil(m/g)-1)*g))};let shut;
+  const open=v=>{$('less').hidden=$('more').hidden=!v;clearTimeout(shut);if(v)shut=setTimeout(open,6000)},turn=by=>{const t=tasks[0],c=cur();if(!c)return;open(1);op({t:'time',x:t.id,s:c.s,m:next(c.m,by)})};
+  $('time').onclick=()=>open($('less').hidden);$('less').onclick=()=>turn(-1);$('more').onclick=()=>turn(1)}
 /** 加护有几层，终端身后就浮着多少花瓣：0 层一片也没有，每多一层多几片，9 层最密。不画在屏上。宽而圆，一头收尖，蓝和白，外面泛一圈光；慢慢翻着飘，越远越淡 */
 const petals=(()=>{const c=$('petals'),x=c.getContext('2d'),R=Math.random,S=48;let W=0,H=0,ps=[],g=0,raf=0,last=0,owe=0,lamp=0;
   const make=(d,stops,halo)=>{const k=document.createElement('canvas');k.width=k.height=S*3;const q=k.getContext('2d'),g=q.createLinearGradient(-S*.6,-S*.5,S*.6,S*.45);stops.forEach((v,i)=>g.addColorStop(i/(stops.length-1),v));q.translate(S*1.5,S*1.5);q.fillStyle=g;q.shadowColor=halo;for(const b of [30,9]){q.shadowBlur=b;q.fill(new Path2D(d))}return k};
@@ -421,28 +421,20 @@ const petals=(()=>{const c=$('petals'),x=c.getContext('2d'),R=Math.random,S=48;l
   document.addEventListener('visibilitychange',()=>go());addEventListener('resize',()=>still&&rest());
   let first=true;
   return {grow(n){if(n==g){if(n)first=false;return}g=n;if(still){rest();return}if(first){first=false;seed();lamp=g*.045}go()}}})();
-/** 终端的外壳，照里恩那台的样子，画法照游戏里的人物：墨线勾边，平涂，暗面是一块硬边的深色。
-    白机身，金夹片沿上边走、到右上角斜切下来扣住右侧，左边挂金链，黑面板装着屏和键。加护越多，机身下沿那道蓝光越亮 */
-const shell=(()=>{const c=$('shell'),x=c.getContext('2d'),v=$('dev'),L=22,T=12,B=330,CUT=44,INK='#0A0D13';let g=0,key='';
-  const poly=l=>{const p=new Path2D();l.forEach(([a,b],k)=>k?p.lineTo(a,b):p.moveTo(a,b));p.closePath();return p};
-  const fill=(p,f)=>{x.fillStyle=f;x.fill(p)},line=(p,w,f=INK)=>{x.lineWidth=w;x.strokeStyle=f;x.stroke(p)};
-  function chain(h){const X=-9,Y=h*.62;let y=Y+8;const ring=(w,f)=>{x.lineWidth=w;x.strokeStyle=f};
-    for(let k=0;y<h+B-20;k++,y+=k%2?8:9){x.globalAlpha=Math.max(0,1-Math.max(0,y-h)/(B-30));for(const [w,f] of [[4.4,INK],[2,k%2?'#A67C36':'#DDB45F']]){ring(w,f);x.beginPath();x.ellipse(X,y+4,k%2?1:3.4,6,0,0,7);x.stroke()}}
-    x.globalAlpha=1;for(const [w,f] of [[6,INK],[2.8,'#DDB45F']]){ring(w,f);x.beginPath();x.arc(X+2,Y,6.5,0,7);x.stroke()}}
-  function paint(){const w=v.offsetWidth,h=v.offsetHeight,t=$('term'),a=$('stepActs'),py=t.offsetTop-6,ph=(a.offsetHeight?a.offsetTop+a.offsetHeight:t.offsetTop+t.offsetHeight)+6-py,px=t.offsetLeft-6,pw=t.offsetWidth+12,d=Math.min(3,devicePixelRatio||1),now=[w,h,py,ph,g,d].join();if(now==key||!w)return;key=now;
-    c.style.cssText=`left:${-L}px;top:${-T}px;width:${w+L+18}px;height:${h+T+B}px`;c.width=(w+L+18)*d;c.height=(h+T+B)*d;x.setTransform(d,0,0,d,L*d,T*d);x.lineJoin='miter';
-    chain(h);const b=poly([[1,1],[w-CUT,1],[w-1,CUT],[w-1,h-9],[w-9,h-1],[9,h-1],[1,h-9]]);
-    fill(b,'#E6EBF1');x.save();x.clip(b);
-    fill(poly([[w,h*.3],[w-7,h*.34],[w-7,h-13],[w*.36,h-13],[w*.3,h],[w,h]]),'#A7B3C3'); // 暗面
-    fill(poly([[0,h-4],[w,h-4],[w,h],[0,h]]),`rgba(86,168,255,${(.1+g*.1).toFixed(2)})`);x.restore();line(b,2.5);
-    // 黑面板
-    const o=poly([[px+5,py],[px+pw-5,py],[px+pw,py+5],[px+pw,py+ph-5],[px+pw-5,py+ph],[px+5,py+ph],[px,py+ph-5],[px,py+5]]);fill(o,INK);
-    // 金夹片：平涂，下半截一道暗面，上沿一道断开的亮线
-    const hy=h*.44,e=7,i=9,n=CUT,p=poly([[-5,-e],[w-n+3,-e],[w+e,n-3],[w+e,hy-5],[w+e-5,hy],[w-i+3,hy],[w-i,hy-4],[w-i,n+4],[w-n-4,i],[-5,i]]);
-    fill(p,'#DDB45F');x.save();x.clip(p);fill(poly([[-5,i-6],[w-n-1,i-6],[w-i+6,n+1],[w-i+6,hy],[w-i,hy],[w-i,n+4],[w-n-4,i],[-5,i]]),'#9C7434');x.restore();
-    x.lineWidth=1.6;x.strokeStyle='#FFF0C2';x.beginPath();for(const [q,r] of [[.03,.2],[.23,.27],[.42,.78]]){x.moveTo((w-n)*q,-e+3.4);x.lineTo((w-n)*r,-e+3.4)}x.moveTo(w-n+8,-e+9);x.lineTo(w-4,n-9);x.moveTo(w+e-3.2,n+10);x.lineTo(w+e-3.2,hy*.62);x.stroke();line(p,2.5)}
-  new ResizeObserver(paint).observe(v);new ResizeObserver(paint).observe($('stepActs'));
-  return {light(n){if(n!=g){g=n;paint()}}}})();
+/** 终端的外壳，照里恩那台的样子：白机身，金夹片沿上边走、到右上角斜切下来扣住右侧，黑面板装着屏和键。
+    和字一样是像素画，用 2 像素见方的格子（和字的笔画一样细）；每块一个颜色，加一条深一点的收边线 */
+(()=>{const c=$('shell'),x=c.getContext('2d'),v=$('dev'),P=12,U=2;let key='';
+  /** 一圈像素边。从 (X,Y) 起宽 w 高 h，四个角（左上 右上 右下 左下）各退几级台阶 */
+  const ring=(X,Y,w,h,[A,B,C,D])=>{const p=new Path2D(),r=X+w,b=Y+h;p.moveTo(X+A*U,Y);p.lineTo(r-B*U,Y);for(let k=0;k<B;k++){p.lineTo(r-(B-k)*U,Y+(k+1)*U);p.lineTo(r-(B-k-1)*U,Y+(k+1)*U)}p.lineTo(r,b-C*U);for(let k=0;k<C;k++){p.lineTo(r-(k+1)*U,b-(C-k)*U);p.lineTo(r-(k+1)*U,b-(C-k-1)*U)}p.lineTo(X+D*U,b);for(let k=0;k<D;k++){p.lineTo(X+(D-k)*U,b-(k+1)*U);p.lineTo(X+(D-k-1)*U,b-(k+1)*U)}p.lineTo(X,Y+A*U);for(let k=0;k<A;k++){p.lineTo(X+(k+1)*U,Y+(A-k)*U);p.lineTo(X+(k+1)*U,Y+(A-k-1)*U)}p.closePath();return p};
+  const fill=(p,f)=>{x.fillStyle=f;x.fill(p,'evenodd')};
+  function paint(){const w=v.offsetWidth,h=v.offsetHeight,t=$('term'),a=$('stepActs'),py=t.offsetTop-8,ph=(a.offsetHeight?a.offsetTop+a.offsetHeight:t.offsetTop+t.offsetHeight)+8-py,px=t.offsetLeft-8,pw=t.offsetWidth+16,d=Math.min(3,devicePixelRatio||1),now=[w,h,py,ph,d].join();if(now==key||!w)return;key=now;
+    c.style.cssText=`left:${-P}px;top:${-P}px;width:${w+2*P}px;height:${h+2*P}px`;c.width=(w+2*P)*d;c.height=(h+2*P)*d;x.setTransform(d,0,0,d,P*d,P*d);
+    fill(ring(0,0,w,h,[0,16,3,3]),'#AEB8C4');fill(ring(2,2,w-4,h-4,[0,16,2,2]),'#E3E7EC');
+    fill(ring(px,py,pw,ph,[3,3,3,3]),'#AEB8C4');fill(ring(px+2,py+2,pw-4,ph-4,[2,2,2,2]),'#0A0D13');
+    const hy=Math.round(h*.44/U)*U,clip=new Path2D();clip.rect(-6,-8,w+20,12);clip.rect(w-60,-8,80,hy+8);x.save();x.clip(clip);
+    const out=ring(-40,-8,w+48,h+80,[0,20,0,0]),band=(q,n,f)=>{const p=new Path2D(out);p.addPath(ring(-60,q,w+60-q,h+80,[0,n,0,0]));fill(p,f)};band(4,17,'#94783F');band(2,17,'#C9AD6E');x.restore();
+    x.fillStyle='#94783F';x.fillRect(w-4,hy-2,12,2)}
+  new ResizeObserver(paint).observe(v);new ResizeObserver(paint).observe($('stepActs'))})();
 let undoT;
 /** 做完一步或废止以后，几秒内可以撤回 */
 function undo(o){const b=$('undo');clearTimeout(undoT);b.hidden=!o;if(!o)return;b.onclick=()=>{undo();fin='';op(o)};undoT=setTimeout(undo,20000)}

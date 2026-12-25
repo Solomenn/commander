@@ -267,7 +267,7 @@ final class Screen extends View {
         step = now;
         curId = null;
         JSONObject t = Tasks.head(st);
-        begin("致... " + t.optString("who") + "，" + now.optString("x"));
+        begin("致... " + now.optString("x"));
     }
 
     private void tap() {
@@ -401,6 +401,15 @@ final class Screen extends View {
             case WAIT: noise(c, 1); postInvalidateDelayed(STEP); break;
             case CLEAR: bold(c, "_CLEAR._", 60 * unit(), Math.round(getHeight() * .54f)); break;
         }
+    }
+
+    /** 最下面写这一步还剩几分几秒，走完了变红 */
+    private void clock(Canvas c) {
+        long left = Math.max(0, (Tasks.lateAt(st) - System.currentTimeMillis() + 999) / 1000);
+        font(24 * unit());
+        p.setColor(left > 0 ? 0xFF4FA9B6 : 0xFFFF6A5E);
+        String t = left / 60 + (left % 60 < 10 ? ":0" : ":") + left % 60;
+        c.drawText(t, Math.round((getWidth() - p.measureText(t)) / 2), Math.round(getHeight() * .965f), p);
     }
 
     /** 屏顶写任务名：只看这一步时，也知道是哪件事 */
@@ -631,7 +640,7 @@ final class Screen extends View {
             top += lh;
         }
         c.restore();
-        if (step != null) { frame(c); name(c); }
+        if (step != null) { frame(c); name(c); clock(c); }
         if (bye()) { if (t >= BODY1 + BYE) { post(() -> { if (bye()) leave(); }); return; } }
         else if (done) guard(c);
 
