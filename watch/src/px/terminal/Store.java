@@ -71,44 +71,13 @@ final class Store {
         return new String(c.doFinal(all, 12, all.length - 12), StandardCharsets.UTF_8);
     }
 
-    // ---- 还没收起的指令，先到先看 ----
+    // ---- 任务做完的那句话，还没看的排在这里 ----
     synchronized void push(String id, String text) {
         try {
             JSONArray a = new JSONArray(p.getString("queue", "[]"));
             a.put(new JSONObject().put("id", id).put("x", text));
             p.edit().putString("queue", a.toString()).putInt("rev", p.getInt("rev", 0) + 1).apply();
         } catch (Exception ignored) { }
-    }
-
-    /** 还没收起的指令，发给 iPhone 和 Mac。任务做完的那句话没有编号，不发 */
-    synchronized JSONArray says() {
-        JSONArray b = new JSONArray();
-        try {
-            JSONArray a = new JSONArray(p.getString("queue", "[]"));
-            for (int k = 0; k < a.length(); k++) if (!a.getJSONObject(k).optString("id").isEmpty()) b.put(a.get(k));
-        } catch (Exception ignored) { }
-        return b;
-    }
-
-    synchronized boolean has(String id) {
-        JSONArray a = says();
-        for (int k = 0; k < a.length(); k++) if (a.optJSONObject(k).optString("id").equals(id)) return true;
-        return false;
-    }
-
-    /** 收起编号是 id 的指令，不管是在哪一端收起的。本来就没有它时返回 false */
-    synchronized boolean drop(String id) {
-        try {
-            JSONArray a = new JSONArray(p.getString("queue", "[]"));
-            for (int k = 0; k < a.length(); k++) {
-                JSONObject m = a.getJSONObject(k);
-                if (id.isEmpty() || !m.optString("id").equals(id)) continue;
-                a.remove(k);
-                p.edit().putString("queue", a.toString()).putString("last", m.getString("x")).putInt("rev", p.getInt("rev", 0) + 1).apply();  // 待机时点一下能重看
-                return true;
-            }
-        } catch (Exception ignored) { }
-        return false;
     }
 
     synchronized JSONObject peek() {

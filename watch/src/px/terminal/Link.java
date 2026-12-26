@@ -194,8 +194,6 @@ public final class Link extends Service {
                     if (m.optInt("rev", -1) != st.p.getInt("rev", 0)) sync();
                     if (m.optInt("mrev", -1) != st.p.getInt("mrev", 0)) sendMem();
                     break;
-                case "say": if (!x.trim().isEmpty()) { st.push(id, x.trim()); state(id, "got", ""); sync(id); announce(); } break;
-                case "said": st.drop(x); sync(id); break;              // 在 iPhone 或 Mac 上收起了
                 case "drop": dropped.add(x); break;                   // 不拆了：LLM 还在想的话，想出来的也不要
                 case "move":                                           // 网页上拖动排序；最前面换了任务才震动
                     if (Tasks.place(st, x, m.optInt("to"))) { sync(id); announce(); } else sync(id);

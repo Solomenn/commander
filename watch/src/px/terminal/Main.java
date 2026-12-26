@@ -6,21 +6,14 @@ import android.os.Bundle;
 import android.os.Vibrator;
 import android.view.InputDevice;
 import android.view.MotionEvent;
-import org.json.JSONObject;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public final class Main extends Activity {
     private Screen screen;
-    private final ExecutorService out = Executors.newSingleThreadExecutor();
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Store st = Store.get(this);
-        screen = new Screen(this, st, id -> {
-            if (id.isEmpty()) return;
-            try { Link.post(this, out, new JSONObject().put("t", "st").put("id", id).put("s", "read")); } catch (Exception ignored) { }
-        });
+        screen = new Screen(this, st);
         setContentView(screen);
         Link.start(this);
     }
@@ -33,7 +26,6 @@ public final class Main extends Activity {
 
     @Override protected void onPause() { Link.changed = () -> { }; screen.pause(); super.onPause(); }
     @Override public void onBackPressed() { if (!screen.locked()) super.onBackPressed(); }
-    @Override protected void onDestroy() { out.shutdown(); super.onDestroy(); }
 
     private void refresh() {
         screen.refresh();

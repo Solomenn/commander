@@ -11,14 +11,13 @@ import io.nayuki.qrcodegen.QrCode;
 import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Random;
-import java.util.function.Consumer;
 
 /**
  * 整块圆屏。五种画面：
  *   PAIR   没配对：二维码
  *   IDLE   待机：像素花
  *   RECV   指令到了还没看：像素花 + "- Click to Receive -"，点一下开始破译
- *   TEXT   一条指令，或正在做的一步（屏幕锁着，按住 1 秒解锁后下方露出 CLEAR，上方一排方块是第几步）：满屏乱码 → 正文逐字定住，末尾光标闪烁
+ *   TEXT   正在做的一步，或任务做完的那句话（屏幕锁着，按住 1 秒解锁后下方露出 CLEAR，上方一排方块是第几步）：满屏乱码 → 正文逐字定住，末尾光标闪烁
  *   CLEAR  点了 CLEAR ：显示 _CLEAR_，不到一秒后破译下一步
  */
 final class Screen extends View {
@@ -73,7 +72,6 @@ final class Screen extends View {
     private final Typeface pixel;
     private Bitmap petals;                                    // 画好的花，带光晕，只画一次
     private final Store st;
-    private final Consumer<String> read;
     private final Beep beep = new Beep();
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Random rnd = new Random();
@@ -89,8 +87,7 @@ final class Screen extends View {
     private final Runnable unlock = this::unlock, relock = this::lock;
     private boolean showPair, opening;                        // opening：按住解了锁，还没到重新锁上的时候
     private QrCode qr;
-    private JSONObject step;                                  // 屏上显示的是哪一步；显示普通指令时是 null
-    private String curId;                                     // null 表示在重看上一条
+    private JSONObject step;                                  // 屏上显示的是哪一步；显示做完的那句话时是 null
     private String text = "";
     private long t0;
     private float size, scroll, maxScroll;
@@ -98,11 +95,10 @@ final class Screen extends View {
     private int[] lock, relapse;                              // 每个字定住的时刻；其中一部分字中途退回乱码的时刻（0 = 不退回）
     private final GestureDetector g;
 
-    Screen(Context c, Store st, Consumer<String> read) {
+    Screen(Context c, Store st) {
         super(c);
         pixel = Typeface.createFromAsset(c.getAssets(), "pixel.otf");
         this.st = st;
-        this.read = read;
         g = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
             @Override public boolean onSingleTapUp(MotionEvent e) { tap(); return true; }
@@ -123,7 +119,7 @@ final class Screen extends View {
 
     /**
      * 显示正文时屏幕是锁着的，袖子、手掌蹭到什么也不发生，只有滚动长文有效。
-     * 按住任意位置 HOLD 毫秒：显示的是步骤 → 解锁，露出 CLEAR，OPEN 毫秒没点就重新锁上；显示的是普通指令 → 收起。
+     * 按住任意位置 HOLD 毫秒：显示的是步骤 → 解锁，露出 CLEAR，OPEN 毫秒没点就重新锁上；显示的是做完的那句话 → 收起。
      * 待机画面认长按（调出二维码）。
      */
     @Override public boolean onTouchEvent(MotionEvent e) {
@@ -164,7 +160,7 @@ final class Screen extends View {
 
     boolean locked() { return mode == TEXT && !unlocked && locks(); }
 
-    /** 设置里开着锁屏吗。关着时，CLEAR 一直露在外面，普通指令点一下就收起 */
+    /** 设置里开着锁屏吗。关着时，CLEAR 一直露在外面，做完的那句话点一下就收起 */
     private boolean locks() { return st.set("lock") > 0; }
 
     private void lock() {
@@ -182,11 +178,11 @@ final class Screen extends View {
         if (mode != TEXT) return;
         spent = true;
         MotionEvent x = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
-        g.onTouchEvent(x);                                    // 不然松手会被当成点了一下：普通指令刚收起又被重放
+        g.onTouchEvent(x);                                    // 不然松手会被当成点了一下：做完的那句话刚收起又被重放
         x.recycle();
         ((Main) getContext()).quiet();
         if (st.set("vib") > 0) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        if (step == null) {                                   // 普通指令：收起，接着看下一样
+        if (step == null) {                                   // 做完的那句话：收起，接着看下一样
             leave();
             return;
         }
@@ -195,16 +191,15 @@ final class Screen extends View {
         invalidate();
     }
 
-    /** 收起普通指令，接着看下一样 */
+    /** 收起做完的那句话，接着看下一样 */
     private void leave() {
         beep.stop();
-        if (curId != null && st.drop(curId)) Link.act(getContext(), "sync", "");    // 三端都收起
         mode = IDLE;
         if (st.peek() != null || Tasks.step(st) != null) open(); else refresh();
     }
 
     /** 屏上是任务做完的那句话：不用按住，过几秒自己收起 */
-    private boolean bye() { return mode == TEXT && step == null && "".equals(curId); }
+    private boolean bye() { return mode == TEXT && step == null; }
 
     /** 点了 CLEAR：这一步做完了 */
     private void done() {
@@ -225,11 +220,10 @@ final class Screen extends View {
 
     private static boolean same(JSONObject a, JSONObject b) { return a != null && b != null && a.optString("s").equals(b.optString("s")); }
 
-    /** 按现在保存的东西决定显示哪种画面；正在看的普通指令不打断。 */
+    /** 按现在保存的东西决定显示哪种画面；正在看的做完的那句话不打断。 */
     void refresh() {
         if (mode == CLEAR) return;
         if (mode == TEXT && step != null && unlocked != !locks() && heldAt == 0 && !opening) lock();    // 刚在网页上改了锁屏
-        if (mode == TEXT && step == null && curId != null && !curId.isEmpty() && !st.has(curId)) { leave(); return; }   // 在 iPhone 或 Mac 上收起了
         JSONObject now = Tasks.step(st);
         if (mode == TEXT && (step == null || same(now, step) && st.peek() == null)) { invalidate(); return; }
         if (st.peek() != null) mode = RECV;
@@ -240,15 +234,14 @@ final class Screen extends View {
         invalidate();
     }
 
-    /** 破译下一样东西：先看普通指令，再看正在做的一步；都没有就回待机 */
+    /** 破译下一样东西：先看任务做完的那句话，再看正在做的一步；都没有就回待机 */
     private void open() {
         beep.stop();
         JSONObject m = st.peek(), now = Tasks.step(st);
         if (m != null) {
             step = null;
-            curId = m.optString("id");
-            if (curId.isEmpty()) st.pop();                    // 任务做完的那句话，看一次就没了；传下来的指令，收起时才去掉
-            begin(to(m.optString("x")));
+            st.pop();
+            begin(m.optString("x"));
         } else if (now != null) {
             Tasks.open(st, now);
             Link.act(getContext(), "wake", "");               // 从现在开始算这一步的时间
@@ -258,8 +251,7 @@ final class Screen extends View {
 
     private void show(JSONObject now) {
         step = now;
-        curId = null;
-        begin(to(now.optString("x")));
+        begin("致... " + now.optString("x"));
     }
 
     private void tap() {
@@ -272,10 +264,6 @@ final class Screen extends View {
                 if (SystemClock.uptimeMillis() - t0 < BODY1) { t0 = SystemClock.uptimeMillis() - BODY1 - 500; beep.stop(); ((Main) getContext()).quiet(); Link.buzz(getContext(), 0, 260); invalidate(); return; }
                 if (!locks() && step == null) leave();
                 break;
-            case IDLE:
-                String last = st.p.getString("last", "");
-                if (!last.isEmpty()) { step = null; curId = null; begin(to(last)); }
-                break;
             case PAIR:
                 if (st.p.getBoolean("paired", false)) { showPair = false; mode = IDLE; refresh(); }
         }
@@ -286,9 +274,6 @@ final class Screen extends View {
         super.onSizeChanged(w, h, ow, oh);
         if (mode == TEXT && text != null && text.length() > 2) begin(text.substring(1, text.length() - 1));
     }
-
-    /** 屏上每句指令都以“致... ”开头；传令时自己写了致，就不再加 */
-    private static String to(String x) { return x.startsWith("致") ? x : "致... " + x; }
 
     private void begin(String x) {
         text = "\u3000" + x + "_";                              // 首行缩进一个字，末尾跟光标
@@ -305,7 +290,6 @@ final class Screen extends View {
             if (lock[i] < 2200 && rnd.nextInt(3) == 0) relapse[i] = 2200 + rnd.nextInt(150);
         }
         t0 = 0;                                               // 画出第一帧时才开始计时
-        if (curId != null) read.accept(curId);
         invalidate();
     }
 

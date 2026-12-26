@@ -6,7 +6,7 @@ const W=mem.get('watch')||{tasks:[],rev:0,paused:false,mem:'',mrev:0,base:'',mod
 W.set||={vib:2,snd:1,nud:3,lock:1};fresh(W.tasks);W.fate||={g:0,day:'',step:'',r:0};
 const keep=()=>mem.set('watch',W);
 const out=m=>{line=line.then(()=>handle({f:'w',...m})).catch(e=>console.error(e))};
-const sync=ack=>{fateTrack(W,Date.now());W.rev++;keep();out({t:'tasks',rev:W.rev,k:0,n:1,a:structuredClone(W.tasks),say:structuredClone(W.say||[]),pause:W.paused,set:W.set,fate:structuredClone(W.fate),ack});if(W.told!=W.mrev)sendM()};
+const sync=ack=>{fateTrack(W,Date.now());W.rev++;keep();out({t:'tasks',rev:W.rev,k:0,n:1,a:structuredClone(W.tasks),pause:W.paused,set:W.set,fate:structuredClone(W.fate),ack});if(W.told!=W.mrev)sendM()};
 const sendM=()=>{W.told=W.mrev;keep();out({t:'mem',r:W.mrev,k:0,n:1,x:W.mem})};
 
 // ---- 任务表 ----
@@ -47,8 +47,6 @@ const off=new Set(); // 点了不拆、不等的消息编号
 const on={
   drop(m){off.add(m.x)},
   hi(m){if(fateLate(W,Date.now()))W.rev++;out({t:'on',id:m.id,m:W.model,r:W.mrev});if(m.rev!=W.rev){W.rev--;sync('')}if(m.mrev!=W.mrev)sendM()},
-  say(m){OPS.say(W,m);st(m.id,'got');sync(m.id)},
-  said(m){OPS.said(W,m);st(m.id,'ok');sync(m.id)},
   async plan(m){st(m.id,'got');try{const o=await plan(m.x);if(off.has(m.id))return;if(!o.tasks?.length)return st(m.id,'ask',cut(o.ask,200));
     (o.remember||[]).slice(0,5).forEach(learn);
     for(const t of o.tasks.slice(0,5)){if(t.same){const h=W.tasks.find(y=>y.title==String(t.same).trim());if(h)OPS.first(W,{x:h.id});continue}const steps=clean(t.steps,100);if(steps.length)W.tasks.push({id:newId(),title:cut(t.title||'未命名',24),who:cut(t.who||'受令者',10),steps,i:0,v:2})}
