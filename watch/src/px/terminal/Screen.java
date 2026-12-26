@@ -1,12 +1,15 @@
 package px.terminal;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.*;
 import android.os.SystemClock;
 import android.view.GestureDetector;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import io.nayuki.qrcodegen.QrCode;
 import org.json.JSONObject;
 import java.util.ArrayList;
@@ -15,7 +18,7 @@ import java.util.Random;
 /**
  * 整块圆屏。五种画面：
  *   PAIR   没配对：二维码
- *   IDLE   待机：像素花
+ *   IDLE   没有指令，或暂停着：像素花 + "- Click to Receive -"
  *   RECV   指令到了还没看：像素花 + "- Click to Receive -"，点一下开始破译
  *   TEXT   正在做的一步，或任务做完的那句话（屏幕锁着，按住 1 秒解锁后下方露出 CLEAR，上方一排方块是第几步）：满屏乱码 → 正文逐字定住，末尾光标闪烁
  *   CLEAR  点了 CLEAR ：显示 _CLEAR_，不到一秒后破译下一步
@@ -59,16 +62,6 @@ final class Screen extends View {
         ".....######.....######.....",
     };
 
-    private static final String[] LOCK = {
-        "..###..",
-        ".#...#.",
-        ".#...#.",
-        "#######",
-        "#######",
-        "###.###",
-        "#######",
-    };
-
     private final Typeface pixel;
     private Bitmap petals;                                    // 画好的花，带光晕，只画一次
     private final Store st;
@@ -94,11 +87,24 @@ final class Screen extends View {
     private final ArrayList<String> lines = new ArrayList<>();
     private int[] lock, relapse;                              // 每个字定住的时刻；其中一部分字中途退回乱码的时刻（0 = 不退回）
     private final GestureDetector g;
+    private final Stream stream;
+
+    // ---- 左右三页：0 是终端，1 是任务，2 是设置。向左滑到下一页，向右滑或按返回键回上一页；页面跟着手指走，松手停在近的一页 ----
+    private Page[] pages;                                     // 任务、设置
+    private float page, from;                                 // 现在在第几页，滑到一半就是小数；手指按下时在第几页
+    private int axis;                                         // 这次手指往哪边动：0 还没定，1 左右翻页，2 上下
+    private float x0, y0, yPrev;
+    private VelocityTracker speed;
+    private ValueAnimator glide;
+    private boolean own;                                      // 正在处理手表自己这边的改动
+    private final Runnable pick = () -> { if (axis == 0 && speed != null && from == 1 && pages[0].grab(yPrev)) axis = 3; };   // 在任务上按住一会儿：开始拖
 
     Screen(Context c, Store st) {
         super(c);
         pixel = Typeface.createFromAsset(c.getAssets(), "pixel.otf");
         this.st = st;
+        stream = new Stream(pixel);
+        pages = new Page[]{new Todo(this, st, pixel), new Sets(this, st, pixel)};
         g = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
             @Override public boolean onSingleTapUp(MotionEvent e) { tap(); return true; }
@@ -109,9 +115,109 @@ final class Screen extends View {
         });
     }
 
-    void pause() { beep.stop(); lock(); }
+    void pause() { beep.stop(); lock(); turn(0, false); }
+
+    /** 停在终端以外的一页时，返回那一页 */
+    private Page shown() { return page == 0 || page != Math.round(page) ? null : pages[Math.round(page) - 1]; }
+
+    /** 翻到第 to 页 */
+    private void turn(int to, boolean slide) {
+        if (glide != null) glide.cancel();
+        if (!slide) { page = to; arrive(); return; }
+        glide = ValueAnimator.ofFloat(page, to).setDuration(Math.round(60 + 200 * Math.min(1, Math.abs(to - page))));
+        glide.setInterpolator(new DecelerateInterpolator());
+        glide.addUpdateListener(a -> { page = (float) a.getAnimatedValue(); if (page == to) arrive(); invalidate(); });
+        glide.start();
+    }
+
+    /** 停稳了：没露出来的页都回到最上面 */
+    private void arrive() {
+        for (int k = 0; k < pages.length; k++) if (page != k + 1) pages[k].reset();
+        invalidate();
+    }
+
+    /** 按了返回键：回上一页。已经在终端就返回 false */
+    boolean home() {
+        if (page == 0) return false;
+        turn((int) Math.ceil(page) - 1, true);
+        return true;
+    }
+
+    /** 在任务页或设置页改了东西：告诉另外两端。go：接着回终端做这一步 */
+    void changed(boolean go) {
+        Link.act(getContext(), "sync", "");
+        own = true;
+        refresh();
+        own = false;
+        if (go) { open(); turn(0, true); }
+        invalidate();
+    }
+
+    String junk(int n) { StringBuilder b = new StringBuilder(); while (b.length() < n) b.append(junk()); return b.toString(); }
+
+    void sample() { beep.decode(0, 260); }
+
+    /** 左右翻页，和任务页、设置页里的手指动作。返回 true 表示归这里管，终端不再处理。锁屏时也能翻页：要横着滑过一段，蹭一下不会翻 */
+    private boolean swipe(MotionEvent e) {
+        if (!st.p.getBoolean("paired", false)) return false;
+        int a = e.getActionMasked();
+        float w = getWidth(), slop = w * .05f, dx = e.getX() - x0, dy = e.getY() - y0;
+        boolean up = a == MotionEvent.ACTION_UP;
+        if (a == MotionEvent.ACTION_DOWN) {
+            if (glide != null) glide.cancel();
+            if (speed != null) speed.recycle();
+            speed = VelocityTracker.obtain();
+            axis = page == Math.round(page) ? 0 : 1;          // 正在滑的时候按住：接着跟手
+            from = page;
+            x0 = e.getX();
+            y0 = yPrev = e.getY();
+            dx = dy = 0;
+            if (shown() != null) shown().press(x0, y0);
+            if (page == 1) postDelayed(pick, 350);
+        }
+        if (speed == null) return false;
+        speed.addMovement(e);
+        Page q = from == 0 || from != Math.round(from) ? null : pages[Math.round(from) - 1];
+        if ((a == MotionEvent.ACTION_MOVE || up) && axis == 0 && Math.hypot(dx, dy) > slop) {
+            removeCallbacks(pick);
+            boolean side = Math.abs(dx) > Math.abs(dy) * 1.2f && (from > 0 || dx < 0);
+            axis = side ? 1 : q != null && q.onGrip() && q.grab(e.getY()) ? 3 : 2;
+            if (axis == 1) {
+                x0 += Math.signum(dx) * slop;                 // 从刚刚算作翻页的那个位置开始跟手
+                dx = e.getX() - x0;
+                if (q != null) q.release();
+                else {                                        // 终端那边：按住解锁、点按都作废
+                    removeCallbacks(unlock);
+                    heldAt = 0;
+                    pressed = 0;
+                    MotionEvent x = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
+                    g.onTouchEvent(x);
+                    x.recycle();
+                }
+            }
+        }
+        if (axis == 1 && (a == MotionEvent.ACTION_MOVE || up)) { page = Math.max(0, Math.min(pages.length, from - dx / w)); invalidate(); }
+        if (axis == 2 && q != null && a == MotionEvent.ACTION_MOVE) q.scroll(yPrev - e.getY());
+        if (axis == 3 && (a == MotionEvent.ACTION_MOVE || up)) q.drag(e.getY());
+        yPrev = e.getY();
+        if (up || a == MotionEvent.ACTION_CANCEL) {
+            removeCallbacks(pick);
+            speed.computeCurrentVelocity(1000);
+            float vx = speed.getXVelocity();
+            speed.recycle();
+            speed = null;
+            if (axis == 1) {
+                boolean far = Math.abs(page - from) > .3f;
+                int to = vx < -w * .8f || far && page > from ? (int) Math.ceil(page) : vx > w * .8f || far ? (int) Math.floor(page) : Math.round(from);
+                turn(to, true);
+            } else if (axis == 3) q.drop(up);
+            else if (q != null) { if (axis == 0 && up) q.tap(e.getX(), e.getY()); else q.release(); }
+        }
+        return axis == 1 || from != 0;
+    }
 
     void scroll(float dy) {
+        if (shown() != null) { shown().scroll(dy); return; }
         if (mode != TEXT) return;
         scroll = Math.max(0, Math.min(maxScroll, scroll + dy));
         invalidate();
@@ -126,7 +232,8 @@ final class Screen extends View {
         int a = e.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN) spent = false;
         if (spent) return true;
-        boolean still = mode == TEXT && t0 != 0 && SystemClock.uptimeMillis() - t0 >= BODY1;   // 破译完了
+        if (swipe(e)) return true;
+        boolean still = mode == TEXT && !busy() && t0 != 0 && SystemClock.uptimeMillis() - t0 >= BODY1;   // 破译完了
         if (a == MotionEvent.ACTION_DOWN) {
             g.setIsLongpressEnabled(mode == IDLE);
             pressed = still && unlocked && e.getY() > getHeight() * BOTTOM ? 1 : 0;
@@ -222,7 +329,9 @@ final class Screen extends View {
 
     /** 按现在保存的东西决定显示哪种画面；正在看的做完的那句话不打断。 */
     void refresh() {
+        if (!Link.fail.isEmpty()) { ((Todo) pages[0]).failed(Link.fail); Link.fail = ""; }
         if (mode == CLEAR) return;
+        int was = mode;
         if (mode == TEXT && step != null && unlocked != !locks() && heldAt == 0 && !opening) lock();    // 刚在网页上改了锁屏
         JSONObject now = Tasks.step(st);
         if (mode == TEXT && (step == null || same(now, step) && st.peek() == null)) { invalidate(); return; }
@@ -231,6 +340,7 @@ final class Screen extends View {
         else if (now == null) mode = IDLE;
         else if (Tasks.opened(st, now)) { show(now); t0 = SystemClock.uptimeMillis() - BODY1; }   // 看过的一步直接显示，不再破译
         else mode = RECV;
+        if (mode == RECV && was != RECV && page > 0 && !own) turn(0, true);    // 别处来了新的一步：回到终端
         invalidate();
     }
 
@@ -259,6 +369,13 @@ final class Screen extends View {
             case RECV:
                 ((Main) getContext()).quiet();
                 open();
+                break;
+            case IDLE:                                        // 暂停着：点一下接着做；没有任务：翻到任务页，在那里纺织
+                if (Tasks.head(st) == null) { if (st.p.getBoolean("paired", false)) turn(1, true); break; }
+                if (!Tasks.paused(st)) break;
+                Tasks.pause(st, false);
+                Link.act(getContext(), "sync", "");
+                refresh();
                 break;
             case TEXT:
                 if (SystemClock.uptimeMillis() - t0 < BODY1) { t0 = SystemClock.uptimeMillis() - BODY1 - 500; beep.stop(); ((Main) getContext()).quiet(); Link.buzz(getContext(), 0, 260); invalidate(); return; }
@@ -363,18 +480,17 @@ final class Screen extends View {
         long t = SystemClock.uptimeMillis() - clearAt;
         if (t < OUT) text(c);
         else {
+            stream.fall(c, getWidth(), unit());
             if (t < OUT + 350) noise(c, 1 - (t - OUT) / 350f);
             StringBuilder b = new StringBuilder("_CLEAR_");
             for (int i = 1; i < clearLock.length - 1; i++) if (t < clearLock[i] || t > 1900 + (clearLock[i] - OUT - 350) * .4f) b.setCharAt(i, junk().charAt(0));
-            float lh = size * LINE, wide = 0, top = maxScroll > 0 ? upper() + size * .25f : (upper() + lower() - lines.size() * lh) / 2;   // 写在任务第一行的原位
             font(size);
-            for (String l : lines) wide = Math.max(wide, p.measureText(l));
             p.setColor(BODY);
             glow();
-            c.drawText(b.toString(), Math.round((getWidth() - wide) / 2) + p.measureText("\u3000"), Math.round(top + lh * .5f + size * .36f), p);
+            c.drawText(b.toString(), Math.round((getWidth() - p.measureText("_CLEAR_")) / 2), Math.round(getHeight() / 2f + size * .36f), p);      // 表盘正中间
             p.clearShadowLayer();
         }
-        if (goesOn) { frame(c); name(c); }                    // 上面的方块和任务名一直在，不闪
+        if (goesOn) { frame(c); name(c); foot(c, true); }                    // 上面的方块和任务名一直在，不闪
         postInvalidateDelayed(STEP);
     }
 
@@ -391,24 +507,65 @@ final class Screen extends View {
     // ---- 画 ----
     @Override protected void onDraw(Canvas c) {
         c.drawColor(Color.BLACK);
-        if (mode != PAIR) drift(c);           // 先画花瓣，字压在上面
+        for (int k = 0; k <= pages.length; k++) {
+            if (Math.abs(page - k) >= 1) continue;
+            c.save();
+            c.translate((k - page) * getWidth(), 0);
+            if (k == 0) main(c); else pages[k - 1].draw(c);
+            c.restore();
+        }
+    }
+
+    private void main(Canvas c) {
+        if (mode != PAIR) { stream.rim(c, getWidth()); drift(c); }           // 先画边上的微光和花瓣，字压在上面
         switch (mode) {
             case PAIR: pair(c); break;
-            case IDLE: idle(c); break;
-            case RECV: flower(c); bold(c, "- Click to Receive -", 36 * unit(), Math.round(getHeight() * .755f)); break;
+            case IDLE:
+            case RECV: flower(c); bold(c, "- Click to Receive -", 36 * unit(), Math.round(getHeight() * .755f)); foot(c, false); break;
             case TEXT: text(c); break;
             case CLEAR: clear(c); break;
         }
     }
 
-    /** 最下面写这一步还剩几分几秒，走完了变红 */
-    private void clock(Canvas c) {
-        long left = Math.max(0, (Tasks.lateAt(st) - System.currentTimeMillis() + 999) / 1000);
-        font(24 * unit());
+    private int graceSeen = -1;                               // 屏上写着的加护层数
+    private long graceAt;                                     // 什么时候变的
+    private boolean graceDown;                                // 是减少
+
+    /** 最下面一行：加护几层，这一步还剩几分几秒（走完变红）；上面一根线越走越短 */
+    private void foot(Canvas c, boolean timed) {
+        int g = st.p.getInt("fg", 0);
+        long now = SystemClock.uptimeMillis();
+        if (g != graceSeen) { graceDown = g < graceSeen; graceAt = graceSeen < 0 ? 0 : now; graceSeen = g; }
+        String a = g > 0 ? "加护 " + g : "", t = "";
+        long left = 0;
+        JSONObject x = timed ? Tasks.step(st) : null;
+        if (x != null) {
+            left = Math.max(0, Tasks.lateAt(st) - System.currentTimeMillis());
+            long q = (left + 999) / 1000;
+            t = q / 60 + (q % 60 < 10 ? ":0" : ":") + q % 60;
+        }
+        if (graceAt > 0 && now - graceAt < 700) {             // 层数变了：从乱码里逐字定住
+            StringBuilder b = new StringBuilder(a);
+            for (int k = 0; k < b.length(); k++) if (b.charAt(k) != ' ' && now - graceAt < 250 + (k * 211 % 450)) b.setCharAt(k, junk().charAt(0));
+            a = b.toString();
+        }
+        int u = unit();
+        font(24 * u);
+        float gap = a.isEmpty() || t.isEmpty() ? 0 : 18 * u, wa = p.measureText(a), l = (getWidth() - wa - gap - p.measureText(t)) / 2, y = Math.round(getHeight() * .955f);
+        p.setColor(graceDown && now - graceAt < 1200 ? 0xFFFF6A5E : 0xFF5DBBFF);
+        c.drawText(a, Math.round(l), y, p);
         p.setColor(left > 0 ? 0xFF4FA9B6 : 0xFFFF6A5E);
-        String t = left / 60 + (left % 60 < 10 ? ":0" : ":") + left % 60;
-        c.drawText(t, Math.round((getWidth() - p.measureText(t)) / 2), Math.round(getHeight() * .965f), p);
+        c.drawText(t, Math.round(l + wa + gap), y, p);
+        if (left > 0) {
+            float part = Math.min(1, left / (x.optInt("m", 5) * 60000f)), w = getWidth() * .5f, y0 = Math.round(getHeight() * .892f);
+            p.setAntiAlias(false);
+            p.setColor(part < 1 / 6f ? 0xFFFF6A5E : 0xFF4FA9B6);
+            c.drawRect((getWidth() - w) / 2, y0, (getWidth() - w) / 2 + w * part, y0 + 2 * u, p);
+        }
     }
+
+    /** 拆小时，终端上一直是乱码流 */
+    private boolean busy() { return mode == TEXT && step != null && Link.splitting.equals(step.optString("s")); }
 
     /** 屏顶写任务名：只看这一步时，也知道是哪件事 */
     private void name(Canvas c) {
@@ -489,8 +646,6 @@ final class Screen extends View {
         if (mode != TEXT || SystemClock.uptimeMillis() - t0 >= BODY1) postInvalidateDelayed(45);              // 正文正在定住时由正文自己刷新，不打乱它的节奏
     }
 
-    private void idle(Canvas c) { flower(c); link(c); }
-
     private void flower(Canvas c) {
         int w = getWidth(), q = 8 * unit(), h = FLOWER.length, n = FLOWER[0].length();
         if (petals == null) {
@@ -511,7 +666,23 @@ final class Screen extends View {
             g.setColor(INK);
             b.drawPath(s, g);
         }
-        c.drawBitmap(petals, 0, 0, null);
+        double wave = (1 + Math.cos(SystemClock.uptimeMillis() % 4800 / 4800.0 * 2 * Math.PI)) / 2;       // 4.8 秒一明一暗
+        air.setAlpha((int) (255 * (.78 + .22 * wave)));
+        c.drawBitmap(petals, 0, 0, air);
+        postInvalidateDelayed(200);
+    }
+
+    /** 整件事做完：字的下面落下一朵小花，像盖章。t 是开始落了多少毫秒 */
+    private void seal(Canvas c, long t) {
+        if (t < 0) return;
+        if (petals == null) { c.save(); c.clipRect(0, 0, 0, 0); flower(c); c.restore(); }
+        float w = getWidth(), q = Math.min(1, t / 340f), z = .38f * (q < .55f ? 2.4f - 1.48f * q / .55f : .92f + .08f * (q - .55f) / .45f);
+        air.setAlpha((int) (255 * Math.min(1, q / .55f)));
+        c.save();
+        c.translate(w / 2, w * .79f);
+        c.scale(z, z);
+        c.drawBitmap(petals, -w / 2, -w * .42f, air);
+        c.restore();
     }
 
     /** 步骤画面的上下两头：上面一排方块，做完的实心、正在做的最亮、没做的空心；下面是 _CLEAR_ 按钮 */
@@ -536,22 +707,13 @@ final class Screen extends View {
             if (g[k] == 2) p.setShadowLayer(w * .022f, 0, 0, GLOW); else p.clearShadowLayer();
             c.drawRect(x, y, x + q, y + q, p);
         }
-        if (unlocked) { button(c, "_CLEAR_", w / 2, INK); }
+        if (unlocked && mode != CLEAR && !busy()) { button(c, "_CLEAR_", w / 2, INK); }
     }
 
-    /** 锁着时：下方一把小锁；按住时屏幕边上一圈光填满就开了 */
+    /** 锁着时按住屏幕：边上一圈光填满就开了 */
     private void guard(Canvas c) {
-        if (unlocked || !locks()) return;
+        if (unlocked || !locks() || heldAt == 0) return;
         float w = getWidth();
-        int q = 3 * unit();
-        float x0 = Math.round(w / 2 - LOCK[0].length() * q / 2f), y0 = Math.round(w * .865f);
-        p.clearShadowLayer();
-        p.setAntiAlias(false);
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(DIM);
-        for (int y = 0; y < LOCK.length; y++) for (int x = 0; x < LOCK[y].length(); x++) if (LOCK[y].charAt(x) == '#')
-            c.drawRect(x0 + x * q, y0 + y * q, x0 + (x + 1) * q, y0 + (y + 1) * q, p);
-        if (heldAt == 0) return;
         float in = w * .018f;
         p.setAntiAlias(true);
         p.setStyle(Paint.Style.STROKE);
@@ -601,7 +763,20 @@ final class Screen extends View {
         long t = SystemClock.uptimeMillis() - t0;
         float w = getWidth(), lh = size * LINE;
         boolean done = t >= BODY1;
+        if (busy()) {
+            stream.busy(c, w, unit());
+            frame(c);
+            name(c);
+            foot(c, true);
+            postInvalidateDelayed(STEP);
+            return;
+        }
+        c.save();
+        if (mode == TEXT) c.translate(Stream.jitter(t, unit()), 0);
+        if (t >= FULL) stream.fall(c, w, unit());
         if (t < BODY0) noise(c, t < FULL ? 1 : 1 - (float) (t - FULL) / (BODY0 - FULL));
+        c.restore();
+        if (mode == TEXT) stream.sweep(c, w, t);
         if (t < FULL) { postInvalidateDelayed(STEP); return; }
 
         float top = maxScroll > 0 ? upper() + size * .25f - scroll : (upper() + lower() - lines.size() * lh) / 2, wide = 0;
@@ -642,10 +817,11 @@ final class Screen extends View {
         }
         c.restore();
         if (mode == CLEAR) return;
-        if (step != null) { frame(c); name(c); clock(c); }
+        if (step != null) { frame(c); name(c); foot(c, true); }
         if (bye()) { if (t >= BODY1 + BYE) { post(() -> { if (bye()) leave(); }); return; } }
+        if (bye()) seal(c, t - BODY0);
         else if (done) guard(c);
 
-        postInvalidateDelayed(done ? 530 - (t - BODY1) % 530 : STEP);
+        postInvalidateDelayed(done ? 75 : STEP);
     }
 }

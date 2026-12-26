@@ -3,7 +3,7 @@
 // 对应手表上的 Tasks.java、Store.java（记忆）、Llm.java、Link.java。
 {
 const W=mem.get('watch')||{tasks:[],rev:0,paused:false,mem:'',mrev:0,base:'',model:'',key:''};
-W.set||={vib:2,snd:1,nud:3,lock:1};fresh(W.tasks);W.fate||={g:0,day:'',step:'',r:0};
+W.set||={vib:2,snd:1,nud:3,lock:1};W.set.fine??=1;fresh(W.tasks);W.fate||={g:0,day:'',step:'',r:0};
 const keep=()=>mem.set('watch',W);
 const out=m=>{line=line.then(()=>handle({f:'w',...m})).catch(e=>console.error(e))};
 const sync=ack=>{fateTrack(W,Date.now());W.rev++;keep();out({t:'tasks',rev:W.rev,k:0,n:1,a:structuredClone(W.tasks),pause:W.paused,set:W.set,fate:structuredClone(W.fate),ack});if(W.told!=W.mrev)sendM()};

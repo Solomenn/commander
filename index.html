@@ -453,12 +453,14 @@ let undoT;
 /** 做完一步、换一步、拆小、废止以后，20 秒内可以撤回。o 是撤回时要做的操作，可以有几个 */
 function undo(...o){const b=$('undo');clearTimeout(undoT);b.hidden=!o[0];if(!o[0])return;b.onclick=()=>{undo();fin='';op(...o)};undoT=setTimeout(()=>undo(),20000)}
 /** 屏上看到的 = 手表最后一次发来的，加上之后各端做的操作。倒计时和加护也在这里算，规则和手表一样，所以手表没开时照样走 */
-function view(){const b=structuredClone(base);pend.forEach(o=>{fateLate(b,o.at);OPS[o.t](b,o);fateTrack(b,o.at)});fateLate(b,Date.now());fate=b.fate||null;tasks=b.tasks;paused=b.paused;sets=b.set;if($('dlg').open)drawSets()}
+function view(){const b=structuredClone(base);pend.forEach(o=>{fateLate(b,o.at);OPS[o.t](b,o);fateTrack(b,o.at)});fateLate(b,Date.now());fate=b.fate||null;tasks=b.tasks;paused=b.paused;sets=b.set;if(drawn&&drawn!=fine())drawFine();if($('dlg').open)drawSets();
+  if(!TRY&&sets&&'fine' in sets&&!mem.get('fineSent')){mem.set('fineSent',1);const k=FINE.indexOf(mem.get('fine'));if(k>=0&&k!=sets.fine)setTimeout(()=>op({t:'set',k:'fine',v:k}))}} // 手表刚换新版：把这个浏览器以前选的粗细交给它
 function plan(){const x=$('in').value.trim();if(!x){$('in').focus();return}
   if(!mem.get('llm')){openCfg(true);after=plan;return}
   fill('');weave(x,`${x}\n粗细：${fine()}`)}
-const FINE=['粗','中','细'],fine=()=>mem.get('fine')||'中'; // 拆多细，点一下换一档，记住上次选的
-function drawFine(){$('fine').replaceChildren(...FINE.map((x,k)=>{const b=el('button','w'+k);b.type='button';b.role='radio';b.ariaLabel=b.title=x;b.ariaChecked=x==fine();b.append(el('i'));b.onclick=()=>{mem.set('fine',x);drawFine();tell(x);setTimeout(()=>{if($('say').textContent==x)tell('')},1500);$('fine').children[k].focus()};return b}))}
+const FINE=['粗','中','细'],fine=()=>FINE[sets?.fine]||mem.get('fine')||'中'; // 拆多细，点一下换一档。存在手表上，三端一样；手表是旧版时只记在这个浏览器里
+let drawn='';
+function drawFine(){drawn=fine();$('fine').replaceChildren(...FINE.map((x,k)=>{const b=el('button','w'+k);b.type='button';b.role='radio';b.ariaLabel=b.title=x;b.ariaChecked=x==fine();b.append(el('i'));b.onclick=()=>{mem.set('fine',x);if(sets&&'fine' in sets&&x!=fine())op({t:'set',k:'fine',v:k});drawFine();tell(x);setTimeout(()=>{if($('say').textContent==x)tell('')},1500);$('fine').children[k].focus()};return b}))}
 drawFine();
 $('bPlan').onclick=plan;
 $('bDone').onclick=()=>{const c=cur(),t=tasks[0];if(!c||wait)return;const last=lastOne(t);clear(last&&t,tasks,c.s);op({t:'done',s:c.s});undo(last?{t:'undo',x:t.id,gone:{task:t,at:0,done:true}}:{t:'go',x:t.id,s:c.s})};
@@ -502,7 +504,7 @@ function turn(change){const l=tasks,o=l[0],c=cur();change(l,o,c);view();const n=
   if(c&&c.s!=k?.s&&(n?prev(n,c):lastOne(o)))clear(!n&&o,l,c.s);draw()}
 async function handle(m){
   if(m.f=='c'&&Object.hasOwn(OPS,m.t)&&!acked.has(m.id)&&!pend.some(o=>o.id==m.id)&&Date.now()-m.time<432e5)turn(()=>{pend.push({...m,at:m.at||m.time});pend.sort((a,b)=>a.at-b.at)}); // 另一个网页做的操作：不等手表，这里马上照做
-  if(m.f=='c')peer(m);
+  if(m.f=='c'||m.t=='plan'||m.t=='drop')peer(m); // 手表上也能纺织、答提问、不拆了
   if(m.f!='w')return;
     if(m.t=='on'?m.id==hiId:Date.now()-since0>3000){ // 刚连上时收到的是旧消息，不能说明手表在线
       clearTimeout(helloT);if(!online)tell('');setOn(true)}
@@ -517,6 +519,7 @@ async function handle(m){
       if(p.a.filter(Boolean).length==m.n){const t=m.z?await unzip(p.a.join('')):p.a.flat();turn((l,o,c)=>{const was=base.fate||noFate();
         base={tasks:fresh(t),rev:m.rev,paused:m.pause,set:m.set,fate:m.fate||was};if(!m.z)pend=[]; // 很旧的手表版本，不会说做了哪一条
         if(!m.fate){const n=o&&t.find(t=>t.id==o.id);if(!m.mine&&c&&(n?prev(n,c):!pend.length&&lastOne(o)))grace(base,1);fateTrack(base,m.time||Date.now())}})}return} // 手表是旧版、不发倒计时和加护：这里自己算
+    if(m.t=='wait'){if(!m.s?wait:!wait&&cur()?.s==m.s&&Date.now()-m.time<2e5){const id=wait=m.s?m.id:'';draw();if(id)setTimeout(()=>{if(wait==id){wait='';draw()}},2e5)}return} // 手表上点了拆小，或不拆了
     if(m.t!='st')return;
     if(m.id==peerCfg&&m.s=='ok')mem.set('llm',m.x);
     if(m.id==cfgId){clearTimeout(cfgT);$('note').className=m.s=='err'?'err':'';$('note').textContent=m.s=='err'?plain(m.x):'已接通 '+m.x;if(m.s=='ok'){mem.set('llm',m.x);if(after){const f=after;after=null;$('dlg').close();f()}}return}
