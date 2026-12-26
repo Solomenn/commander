@@ -14,13 +14,14 @@ import java.util.ArrayList;
  *   点一步 改做这一步，回到终端；点现在这一步，让 LLM 拆小；拆小时再点一下，不拆了
  *   固定   点亮后做完不消失，变暗留在最下面；点右边的“重来”，回到最前面从第一步再做
  *   固定时间   和固定二选一：点了写几点，每天到点自己回到最前面；没到点时在最下面，右边是几点，点它就改
+ *   微调   跟 LLM 说怎么改这个任务，它当场改；它回的话也在这个任务下面，点了接着说
  *   ×      废止这个任务
  *   纺织   写一件事，LLM 拆成步骤；它的提问，点一下就能答；没拆成的，点一下再纺织一次；点右边的 ×，不要这件事了
  * 换了一步或废止以后，最上面出现撤回；过了 20 秒，离开这一页或列表变了才去掉，不在眼前突然跳走。
  */
 final class Todo extends Page {
     private static final int UNDO = 20000;
-    private static final char TASK = 't', STEP = 's', GROUP = 'g', PIN = 'k', KILL = 'x', BACK = 'u', FAIL = 'f', NEW = 'n', PLAN = 'p';
+    private static final char TASK = 't', STEP = 's', GROUP = 'g', PIN = 'k', TUNE = 'i', KILL = 'x', BACK = 'u', FAIL = 'f', NEW = 'n', PLAN = 'p';
 
     private static final class Row {
         char kind;
@@ -106,15 +107,7 @@ final class Todo extends Page {
         if (from < 0) {
             add(NEW, -1, -1, one("+ 纺织"), left(), 30);
             plans = new ArrayList<>(Link.plans);
-            for (int k = 0; k < plans.size(); k++) {
-                Link.Plan q = plans.get(k);
-                ArrayList<String> l = wrap(q.x, right() - left() - 44 * unit(), 2);
-                Row r = add(PLAN, k, l.size(), l, left(), 24);
-                String more = q.err.isEmpty() ? q.ask : q.err;
-                if (more.isEmpty()) l.add("");                // 正在拆：这一行画四个乱码
-                else { l.addAll(wrap(more, right() - left(), 5)); l.add(q.err.isEmpty() ? "答" : "再纺织一次"); }
-                r.h = l.size() * line() + 24 * unit();
-            }
+            for (int k = 0; k < plans.size(); k++) if (plans.get(k).to.isEmpty()) plan(k);
         }
         if (!fail.isEmpty()) add(FAIL, -1, -1, wrap(fail, right() - left(), 4), left(), 20);
         if (undo != null) add(BACK, -1, -1, one("撤回"), left(), 26);
@@ -126,7 +119,10 @@ final class Todo extends Page {
             Row r = add(TASK, k, -1, wrap(t.optString("title"), right() - left() - wide(n, k < live ? 24 : 36) - 14 * unit(), 2), left(), 44);
             r.count = n;
             r.part = wait ? 0 : k >= live ? 1 : g.length == 0 ? 0 : Tasks.count(g) / (float) g.length;
+            if (from < 0) for (int i = 0; i < plans.size(); i++) if (plans.get(i).to.equals(t.optString("id"))) plan(i);      // 正在微调它
             if (!t.optString("id").equals(open) || from >= 0) continue;
+            add(PIN, k, -1, one("固定"), left(), 26);
+            add(TUNE, k, -1, one("微调"), left(), 26);
             JSONArray s = t.optJSONArray("steps");
             String group = "";
             for (int i = 0; i < s.length(); i++) {
@@ -137,9 +133,19 @@ final class Todo extends Page {
                 float in = left() + (q.isEmpty() ? 0 : 26 * unit());
                 add(STEP, k, i, wrap(x.optString("x"), right() - in, 9), in, 20);
             }
-            add(PIN, k, -1, one("固定"), left(), 26);
-            add(KILL, k, -1, one("固定时间"), left(), 26);
+            add(KILL, k, -1, one(""), left(), 26);
         }
+    }
+
+    /** 第 k 件正在交给 LLM 的事：原话，下面是乱码、它的话或没成的原因 */
+    private void plan(int k) {
+        Link.Plan q = plans.get(k);
+        ArrayList<String> l = wrap(q.x, right() - left() - 44 * unit(), 2);
+        Row r = add(PLAN, k, l.size(), l, left(), 24);
+        String more = q.err.isEmpty() ? q.ask : q.err;
+        if (more.isEmpty()) l.add("");                        // 正在拆：这一行画四个乱码
+        else { l.addAll(wrap(more, right() - left(), 5)); l.add(q.err.isEmpty() ? "答" : q.to.isEmpty() ? "再纺织一次" : "再改一次"); }
+        r.h = l.size() * line() + 24 * unit();
     }
 
     private Row at(float y) {
@@ -178,12 +184,19 @@ final class Todo extends Page {
             String id = t.optString("id");
             if (r.kind == TASK && r.task >= live && x > right() - wide("重来", 36) - 20 * unit()) { if (t.has("c")) ask(id, t); else again(id, t.getJSONArray("steps").getJSONObject(0).optString("s")); return; }
             if (r.kind == TASK) { open = open.equals(id) ? "" : id; made = ""; scroll(0); return; }
-            if (r.kind == PIN) { Tasks.pin(st, id, !t.has("e")); v.changed(false); return; }                  // 点亮后做完不消失
-            if (r.kind == KILL && x < right() - 56 * unit()) {
-                if (!t.has("c") || x > left() + wide("固定时间", 36) + 8 * unit()) ask(id, t);       // 还没定，或点的是几点：写几点
-                else { Tasks.clock(st, id, -1); v.changed(false); }
+            if (r.kind == PIN) {
+                if (x < second() - 14 * unit()) Tasks.pin(st, id, !t.has("e"));                    // 点亮后做完不消失
+                else if (t.has("c")) Tasks.clock(st, id, -1);
+                else { ask(id, t); return; }
+                v.changed(false);
                 return;
             }
+            if (r.kind == TUNE) {
+                if (t.has("c") && x >= second() - 14 * unit()) ask(id, t);                           // 点的是几点：改时间
+                else ((Main) v.getContext()).tune(x1 -> { Link.weave(v.getContext(), null, x1, id); v.invalidate(); });
+                return;
+            }
+            if (r.kind == KILL && x < right() - 56 * unit()) return;
             if (r.kind == KILL) {
                 Tasks.remove(st, id);
                 later(() -> Tasks.undo(st, id));
@@ -211,6 +224,9 @@ final class Todo extends Page {
         } catch (Exception ignored) { }
     }
 
+    /** 固定时间和它下面的几点从这里写起 */
+    private float second() { return left() + wide("固定", 36) + 36 * unit(); }
+
     private void ask(String id, JSONObject t) {
         ((Main) v.getContext()).clock(Tasks.clock(t.optInt("c", 450)), c -> { try { Tasks.clock(st, id, c); v.changed(false); } catch (Exception ignored) { } });
     }
@@ -228,6 +244,7 @@ final class Todo extends Page {
     }
 
     /** 拆小没成 */
+    void tuned(String id) { later(() -> Tasks.untune(st, id)); }
     void failed(String why) { fail = why; v.invalidate(); }
 
     // ---- 拖动排序 ----
@@ -316,12 +333,14 @@ final class Todo extends Page {
             return;
         }
         if (r.kind == FAIL) { for (int k = 0; k < r.lines.size(); k++) put(c, r.lines.get(k), r.left, base + k * line(), 36, RED, false); return; }
-        if (r.kind == PIN) { put(c, r.lines.get(0), r.left, base, 36, all.optJSONObject(r.task).has("e") ? GOLD : MUTE, on); return; }
-        if (r.kind == KILL) {
+        if (r.kind == PIN || r.kind == TUNE) {
             JSONObject t = all.optJSONObject(r.task);
-            put(c, r.lines.get(0), r.left, base, 36, t.has("c") ? GOLD : MUTE, on);
-            if (t.has("c")) put(c, Tasks.clock(t.optInt("c")), r.left + wide("固定时间", 36) + 16 * u, base, 36, INK, on);
-            cross(c, right() - 14 * u, y + 34 * u, on ? INK : MUTE); return; }
+            put(c, r.lines.get(0), r.left, base, 36, r.kind == PIN && t.has("e") ? GOLD : MUTE, on);
+            if (r.kind == PIN) put(c, "固定时间", second(), base, 36, t.has("c") ? GOLD : MUTE, on);
+            else if (t.has("c")) put(c, Tasks.clock(t.optInt("c")), second(), base, 36, INK, on);
+            return;
+        }
+        if (r.kind == KILL) { cross(c, right() - 14 * u, y + 34 * u, on ? INK : MUTE); return; }
         JSONObject t = all.optJSONObject(r.task), s = t.optJSONArray("steps").optJSONObject(r.step);
         boolean now = r.kind == STEP && r.task < live && r.step == t.optInt("i"), done = r.kind == STEP && !now && (r.task >= live && !t.has("c") || s.optBoolean("d"));
         boolean busy = now && r.task == 0 && Link.splitting.equals(s.optString("s"));

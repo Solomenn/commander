@@ -37,6 +37,17 @@ final class Llm {
             + (asked ? "\n\n你已经问过了，“答：”后面是他的回答。不要再问，按已有的信息拆。" : ""), "tasks", !asked, "high");
     }
 
+    /** 按他说的话改一个任务。返回要改的那几样，或者 {ask}：回他一句话 */
+    static JSONObject tune(Store st, JSONObject t, String what) throws Exception {
+        StringBuilder all = new StringBuilder();
+        JSONArray s = t.getJSONArray("steps");
+        for (int k = 0; k < s.length(); k++) all.append(k + 1).append(". ").append(s.getJSONObject(k).optString("x")).append("（").append(s.getJSONObject(k).optInt("m")).append(" 分钟")
+            .append(s.getJSONObject(k).optBoolean("d") ? "，已做完" : k == t.optInt("i") ? "，做到这一步" : "").append("）\n");
+        String now = new SimpleDateFormat("M月d日 EEEE HH:mm", Locale.CHINA).format(new Date());
+        return json(st.p, prompt(st, "tune"), memory(st) + "任务：" + t.optString("title") + (t.has("c") ? "，每天 " + Tasks.clock(t.optInt("c")) + " 重来" : t.has("e") ? "，固定" : "")
+            + "\n步骤：\n" + all + "\n现在是" + now + "。他说：\n" + what, "", true, "high");
+    }
+
     static JSONArray split(Store st, JSONObject task, String step) throws Exception {
         StringBuilder all = new StringBuilder();
         JSONArray s = task.getJSONArray("steps");
@@ -55,14 +66,21 @@ final class Llm {
             String r = call(p, system, user, effort);
             try {
                 JSONObject o = new JSONObject(r.substring(r.indexOf('{'), r.lastIndexOf('}') + 1));
-                if (mayAsk && !o.optString("ask").trim().isEmpty() || o.getJSONArray(field).length() > 0) return o;
+                if (mayAsk && !o.optString("ask").trim().isEmpty() || (field.isEmpty() ? o.has("steps") || o.has("title") || o.has("time") || o.has("keep") : o.getJSONArray(field).length() > 0)) return o;
             } catch (Exception ignored) { }
             if (k == 1) throw new Exception("LLM 答非所问，再试一次或换个模型。");
         }
     }
 
     /** effort 是 DeepSeek 的思考程度：low 或 high；空的表示不思考。别家接口不带这两个参数 */
+    /** 拆任务和拆小时让 DeepSeek 能联网；它说这个模型不能联网（400），就不联网再问一次 */
     static String call(SharedPreferences p, String system, String user, String effort) throws Exception {
+        boolean web = !effort.isEmpty() && p.getString("base", "").contains("deepseek.com");
+        try { return call(p, system, user, effort, web); }
+        catch (Exception e) { if (web && String.valueOf(e.getMessage()).startsWith("LLM 返回 400")) return call(p, system, user, effort, false); throw e; }
+    }
+
+    private static String call(SharedPreferences p, String system, String user, String effort, boolean web) throws Exception {
         String base = p.getString("base", ""), key = p.getString("key", ""), model = p.getString("model", "");
         if (base.isEmpty() || model.isEmpty()) throw new Exception("还没填 LLM 接口。");
         String url = base.replaceAll("/+$", "");
@@ -74,6 +92,9 @@ final class Llm {
         if (url.contains("deepseek.com")) {
             body.put("thinking", new JSONObject().put("type", effort.isEmpty() ? "disabled" : "enabled"));
             if (!effort.isEmpty()) body.put("reasoning_effort", effort);
+            if (web) body.put("tools", new JSONArray()          // DeepSeek 自己的服务器去搜、去读，搜不搜由模型定
+                .put(new JSONObject().put("type", "deepseek_web_search").put("name", "deepseek_web_search"))
+                .put(new JSONObject().put("type", "deepseek_read_url").put("name", "deepseek_read_url")));
         }
 
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
@@ -92,6 +113,8 @@ final class Llm {
                 try { m = new JSONObject(r).getJSONObject("error").getString("message"); } catch (Exception ignored) { }
                 throw new Exception("LLM 返回 " + code + "：" + (m.length() > 160 ? m.substring(0, 160) : m));
             }
+            JSONObject bad = new JSONObject(r).optJSONObject("error");   // 联网搜到一半出错时，状态码还是 200
+            if (bad != null) throw new Exception("LLM 出错：" + bad.optString("message"));
             String t = new JSONObject(r).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content", "");
             t = t.replaceAll("(?s)<think>.*?</think>", "").trim();
             if (t.isEmpty()) throw new Exception("LLM 只回了空白，再试一次。");

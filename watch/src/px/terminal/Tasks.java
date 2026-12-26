@@ -84,6 +84,77 @@ final class Tasks {
         save(st, a);
     }
 
+    /** 编号是 id 的任务，两张表里都找；没有就返回 null */
+    static JSONObject find(Store st, String id) {
+        JSONObject t = take(all(st), id);
+        return t != null ? t : take(rest(st), id);
+    }
+
+    /** 把 LLM 给的改动 o 用到任务上。was 是 LLM 看到的那一份，步骤编号按它算 */
+    static synchronized void tune(Store st, JSONObject was, JSONObject o) throws Exception {
+        String id = was.optString("id");
+        JSONArray a = all(st), r = rest(st), old = was.getJSONArray("steps");
+        int at = -1;
+        JSONObject t = null;
+        for (int k = 0; k < r.length(); k++) if (r.getJSONObject(k).optString("id").equals(id)) t = r.getJSONObject(k);
+        for (int k = 0; k < a.length(); k++) if (a.getJSONObject(k).optString("id").equals(id)) { t = a.getJSONObject(k); at = k; }
+        if (t == null) throw new Exception("这个任务已经不在了。");
+        String before = t.toString();
+        if (!o.optString("title").trim().isEmpty()) t.put("title", cut(o.optString("title"), 24));
+        JSONArray raw = o.optJSONArray("steps");
+        if (raw != null && raw.length() > 0) {
+            JSONArray cur = t.getJSONArray("steps"), l = new JSONArray();
+            boolean same = cur.length() == old.length();
+            for (int k = 0; same && k < cur.length(); k++) same = cur.getJSONObject(k).optString("s").equals(old.getJSONObject(k).optString("s"));
+            if (!same) throw new Exception("步骤刚刚变过，再说一次。");
+            String now = stepOf(t) == null ? "" : stepOf(t).optString("s");
+            java.util.Set<Integer> used = new java.util.HashSet<>();
+            java.util.Set<String> fresh = new java.util.HashSet<>();
+            for (int j = 0; j < raw.length(); j++) {
+                JSONObject q = raw.getJSONObject(j);
+                if (!q.has("k")) { JSONArray n = clean(new JSONArray().put(q), 100); for (int k = 0; k < n.length(); k++) { l.put(n.get(k)); fresh.add(n.getJSONObject(k).optString("s")); } continue; }
+                int from = q.optInt("k"), to = Math.min(cur.length(), q.optInt("to", from));
+                for (int k = Math.max(1, from); k <= to; k++) {
+                    if (!used.add(k)) continue;
+                    JSONObject x = cur.getJSONObject(k - 1);
+                    if (from == to && !q.optString("x").trim().isEmpty()) x.put("x", cut(q.optString("x"), 60));
+                    if (q.has("m")) x.put("m", Math.max(1, Math.min(180, q.optInt("m", 5))));
+                    l.put(x);
+                }
+            }
+            while (l.length() > 120) l.remove(l.length() - 1);
+            int i = -1, first = -1;
+            for (int k = 0; k < l.length(); k++) { if (!l.getJSONObject(k).optBoolean("d") && first < 0) first = k; if (l.getJSONObject(k).optString("s").equals(now)) i = k; }
+            if (first < 0) throw new Exception("这样改就没有要做的步骤了。");
+            if (i < 0) i = first;                              // 现在这一步删掉了：做第一个没做的
+            while (i > 0 && fresh.contains(l.getJSONObject(i - 1).optString("s"))) i--;      // 紧挨着加在现在这一步前面的，先做
+            t.put("steps", l).put("i", i);
+        }
+        st.p.edit().putString("tuned", before).putInt("tunedAt", at).apply();
+        rest(st, r);
+        save(st, a);
+        if (o.has("time") && !o.isNull("time")) {
+            String[] c = o.optString("time").trim().split("[:：]");
+            if (c.length == 2) clock(st, id, Math.min(23, Integer.parseInt(c[0].trim())) * 60 + Math.min(59, Integer.parseInt(c[1].trim())));
+            else if (t.has("c")) clock(st, id, -1);
+        }
+        if (o.has("keep") && o.optBoolean("keep") != t.has("e")) pin(st, id, o.optBoolean("keep"));
+    }
+
+    /** 撤回微调：换回改之前的那一份，放回原来的位置 */
+    static synchronized void untune(Store st, String id) throws Exception {
+        String g = st.p.getString("tuned", "");
+        if (g.isEmpty() || !new JSONObject(g).optString("id").equals(id)) return;
+        JSONArray a = all(st), r = rest(st), b = new JSONArray();
+        take(a, id); take(r, id);
+        int at = Math.min(st.p.getInt("tunedAt", 0), a.length());
+        if (at < 0) r.put(new JSONObject(g));
+        for (int k = 0; k <= a.length(); k++) { if (k == at) b.put(new JSONObject(g)); if (k < a.length()) b.put(a.get(k)); }
+        st.p.edit().remove("tuned").apply();
+        rest(st, r);
+        save(st, b);
+    }
+
     /** 最早一个到点的时刻；没有就是 0 */
     static long ringAt(Store st) {
         long at = 0;
@@ -106,10 +177,10 @@ final class Tasks {
                 t.put("due", next(t.optInt("c"), now));
                 if (now - t.optLong("did") > 4 * 3600000L) again(t);        // 昨天没做完的从头来；刚才已经提前动手的接着做
                 l.remove(t);
-                l.add(!l.isEmpty() && now - l.get(0).optLong("did") < 1800000L ? 1 : 0, t);
+                l.add(!paused(st) && !l.isEmpty() && now - l.get(0).optLong("did") < 1800000L ? 1 : 0, t);
             }
             rest(st, r);
-            st.p.edit().putString("opened", "").apply();       // 又是一条新指令，要重新点开
+            st.p.edit().putString("opened", "").putBoolean("paused", false).apply();       // 又是一条新指令，要重新点开；合着双目也睁开
             save(st, new JSONArray(l));
             return hit.contains(l.get(0)) ? 2 : 1;
         } catch (Exception e) { return 0; }

@@ -68,7 +68,7 @@ header{display:flex;align-items:center;min-height:44px;margin:0 6px 0 0}
 
 /* ---- 写事情的地方：没有框，只有一条线 ---- */
 #mid{position:relative;height:32px;margin:4px 0;display:flex;align-items:center}#say{color:var(--mute);overflow-wrap:anywhere;flex:1}#say.err{color:var(--red)}
-#undo{min-height:44px;color:var(--gold)}
+#undo,#list .back{min-height:44px;color:var(--gold)}
 #in{display:block;width:100%;height:48px;resize:none;border:0;border-bottom:2px solid var(--hair);outline:0;border-radius:0;background:none;color:var(--lit);caret-color:var(--cyan);font:inherit;font-size:24px;line-height:1.5;padding:0 0 6px;transition:border-color .15s}
 #in:focus{border-color:var(--ivory)}#in::placeholder{color:var(--mute);opacity:1}
 #box .acts{display:flex;align-items:center;margin-top:14px;gap:4px}
@@ -77,22 +77,22 @@ header{display:flex;align-items:center;min-height:44px;margin:0 6px 0 0}
 #fine button{width:44px;height:44px;display:grid;place-items:center}#fine i{width:24px;height:24px;opacity:.38;transition:opacity .15s;background:conic-gradient(var(--ivory) 25%,#33404F 0 50%,var(--ivory) 0 75%,#33404F 0)}
 #fine .w0 i{background-size:12px 12px}#fine .w1 i{background-size:6px 6px}#fine .w2 i{background-size:4px 4px}
 #fine button:hover i{opacity:.7}#fine [aria-checked=true] i{opacity:1;box-shadow:0 0 0 2px #000,0 0 0 4px var(--gold)}
-#bPlan,.row button:last-child,#plans form button{min-height:44px;box-shadow:0 -2px 0 #AEB8C4,0 2px 0 #AEB8C4,-2px 0 0 #AEB8C4,2px 0 0 #AEB8C4;padding:0 26px;background:var(--ivory);color:var(--ink)}
+#bPlan,.row button:last-child,:is(#plans,.talk) form button{min-height:44px;box-shadow:0 -2px 0 #AEB8C4,0 2px 0 #AEB8C4,-2px 0 0 #AEB8C4,2px 0 0 #AEB8C4;padding:0 26px;background:var(--ivory);color:var(--ink)}
 #bPlan:hover,.row button:last-child:hover{background:var(--lit)}#bPlan:active{background:var(--gold)}
 
 /* ---- 任务：每个任务是一条正在织的布 ---- */
-#list,#plans{list-style:none;padding:0}
-#plans li{padding:12px 0 14px;overflow-wrap:anywhere;border-bottom:2px solid var(--hair)}#plans li:last-child{margin-bottom:22px}
-#plans .r{display:flex;align-items:center;gap:8px}#plans .r span{flex:1;min-width:0}#plans i{font-style:normal;color:var(--cyan);text-shadow:var(--glow)}#plans .err{color:var(--red)}
-#plans li.run{background:linear-gradient(90deg,#0000,#C9A56224,#0000) 0 0/40% 100% no-repeat;animation:sh 1.5s linear infinite}@keyframes sh{0%{background-position:-70% 0}100%{background-position:170% 0}}
-#plans form{display:flex;gap:12px;margin-top:8px}#plans input{flex:1;min-width:0}
+#list,#plans,.talk{list-style:none;padding:0}
+:is(#plans,.talk) li{padding:12px 0 14px;overflow-wrap:anywhere;border-bottom:2px solid var(--hair)}:is(#plans,.talk) li:last-child{margin-bottom:22px}
+:is(#plans,.talk) .r{display:flex;align-items:center;gap:8px}:is(#plans,.talk) .r span{flex:1;min-width:0}:is(#plans,.talk) i{font-style:normal;color:var(--cyan);text-shadow:var(--glow)}:is(#plans,.talk) .err{color:var(--red)}
+:is(#plans,.talk) li.run{background:linear-gradient(90deg,#0000,#C9A56224,#0000) 0 0/40% 100% no-repeat;animation:sh 1.5s linear infinite}@keyframes sh{0%{background-position:-70% 0}100%{background-position:170% 0}}
+:is(#plans,.talk) form{display:flex;gap:12px;margin-top:8px}:is(#plans,.talk) input{flex:1;min-width:0}
 #list>li{padding-bottom:18px}
 #list .w{display:flex;align-items:center}
 #list .grab{touch-action:none;cursor:grab;width:32px;margin-left:-10px;color:#66748A}#list .grab:hover{color:var(--ivory)}
 #list .drag{position:relative;z-index:1;background:#0A0F16}#list .drag .grab{cursor:grabbing;color:var(--gold)}#list.sorting li:not(.drag){transition:transform .15s}
 #list .t{display:flex;flex:1;min-width:0;gap:12px;align-items:baseline;padding:10px 0;text-align:left;color:var(--mute)}#list .t:hover{color:var(--ivory)}
 #list .t span{flex:1;min-width:0;overflow-wrap:anywhere}#list .t .num{flex:none;color:#A08A55}
-#list .over .t,#list .over .rib,#list .over ol{opacity:.55}#list .redo{flex:none;min-height:44px;padding:0 0 0 18px;color:var(--gold)}#list .redo:hover{color:var(--lit)}#list .pin{min-height:44px;padding:0 22px 0 0;color:var(--mute)}#list .o .icon,#list .o>:last-child{margin-left:auto}#list .o .at{width:auto;flex:none;min-height:44px;padding:0;color:var(--ivory);color-scheme:dark}#list .at::-webkit-calendar-picker-indicator{display:none}#list .pin:hover{color:var(--lit)}#list .pin[aria-pressed=true]{color:var(--gold)}
+#list .over .t,#list .over .rib,#list .over ol{opacity:.55}#list .redo{flex:none;min-height:44px;padding:0 0 0 18px;color:var(--gold)}#list .redo:hover{color:var(--lit)}#list .pin{min-height:44px;padding:0 22px 0 0;color:var(--mute)}#list .o .icon,#list .o>:last-child{margin-left:auto}#list .o .at{width:auto;flex:none;min-height:44px;padding:0;margin-right:22px;color:var(--ivory);color-scheme:dark}#list .at::-webkit-calendar-picker-indicator{display:none}#list .pin:hover{color:var(--lit)}#list .pin[aria-pressed=true]{color:var(--gold)}
 #list>li:first-child .t{font-size:24px;line-height:1.4;color:var(--lit)}#list>li:first-child .num{color:var(--gold)}
 .rib{position:relative;height:6px;background:repeating-linear-gradient(90deg,#3B372D 0 2px,#0000 2px 6px)}
 .rib b{position:absolute;inset:0 auto 0 0;background:conic-gradient(var(--lit) 25%,#B7B3A4 0 50%,var(--lit) 0 75%,#B7B3A4 0) 0 0/4px 4px}
@@ -323,6 +323,11 @@ function ribbon(t,g){const to=100*g.done/g.n,w=wove.get(t.id)||{from:to,to,t0:0}
 let painting=false,timing='',timer=null; // timing 是正在写几点的任务
 function hold(box,paint){const a=document.activeElement,li=box.contains(a)&&a!=box?a.closest('[data-id]'):null,all=e=>[...e.querySelectorAll('button,input')],n=li?all(li).indexOf(a):-1,sel=a.type=='text'?[a.selectionStart,a.selectionEnd]:null;painting=true;paint();painting=false;
   if(n<0||document.activeElement==a)return;const to=a.isConnected?a:all([...box.querySelectorAll('[data-id]')].find(l=>l.dataset.id==li.dataset.id)||box)[n];if(!to)return;to.focus({preventScroll:true});if(sel&&to==a)a.setSelectionRange(...sel)}
+let talk='',talker=null; // 正在写怎么改的任务，和那个输入框
+/** 微调：跟 LLM 说怎么改这个任务 */
+function talkTo(t){const f=el('form'),i=el('input'),b=el('button','','改'),u=el('div','talk');b.type='submit';i.ariaLabel='微调 '+t.title;i.maxLength=300;f.append(i,b);u.append(f);talker=u;talk=t.id;
+  f.onsubmit=e=>{e.preventDefault();const x=i.value.trim();if(!x)return i.focus();i.blur();talk='';if(!mem.get('llm')){openCfg(true);after=()=>weave(x,x,t.id);return}weave(x,x,t.id)};
+  i.onkeydown=e=>{if(e.key=='Escape'){e.stopPropagation();talk='';draw()}};draw();i.focus()}
 /** 写几点：离开输入框就算定下，空着就不变，Esc 不改 */
 function setClock(t){const i=timer=el('input','at');i.type='time';i.ariaLabel='几点';if(t.c>=0)i.value=clockOf(t.c).padStart(5,'0');timing=t.id;
   const end=ok=>{if(timing!=t.id||timer!=i)return;timing='';const [h,m]=i.value.split(':');if(ok&&i.value&&h*60+ +m!=t.c)op({t:'clock',x:t.id,c:h*60+ +m});else draw()};
@@ -340,7 +345,10 @@ function draw(){if(frozen&&Date.now()>=clearing)frozen=null;const tasks=frozen?.
       const o=el('div','o');
       o.append(icon('del','废止',()=>{op({t:'del',x:t.id});undo({t:'undo',x:t.id,gone:{task:t,at:over?-1:n}})}));
       const e=el('button','pin','固定'),c=el('button','pin','固定时间'),on=t.c>=0;e.ariaPressed=!!t.e;e.onclick=()=>op({t:'pin',x:t.id,v:!t.e});c.ariaPressed=on;c.onclick=()=>on?op({t:'clock',x:t.id,c:-1}):setClock(t);
-      const w=timing==t.id?timer:on?el('button','at',clockOf(t.c)):'';if(on&&w!=timer)w.onclick=()=>setClock(t);o.prepend(e,c,w);li.append(ol,o)}
+      const w=timing==t.id?timer:on?el('button','at',clockOf(t.c)):'';if(on&&w!=timer)w.onclick=()=>setClock(t);const m=el('button','pin','微调');m.ariaExpanded=talk==t.id;m.onclick=()=>{if(talk==t.id){talk='';draw()}else talkTo(t)};o.prepend(e,c,w,m);li.append(ol,o);if(talk==t.id)li.append(talker)}
+    const said=Object.entries(rows).filter(([k,r])=>plans.some(p=>p.to==t.id&&p.id==r.dataset.id)).map(([k,r])=>r);if(said.length){const u=el('ul','talk');u.append(...said);li.append(u)}
+    if(tuned==t.id){const b=el('button','back','撤回');b.onclick=()=>$('undo').onclick();li.append(b)} // 正在微调它：说的话和 LLM 回的话就在这个任务下面
+
     return li})));
   if(!dragging){const now=performance.now();for(const l of $('list').children){const id=l.dataset.id,y=tops.get(id);if(!born.has(id))born.set(id,booted?now:0);
       play(l,[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],520,born.get(id),'steps(16)');
@@ -352,23 +360,23 @@ function draw(){if(frozen&&Date.now()>=clearing)frozen=null;const tasks=frozen?.
 // ---- 正在拆的话：排在任务前面，LLM 的提问就在那一行里答 ----
 let rows={}; // 每一行画好后留着，别的行变了也不打断正在写的答案
 const list=()=>tasks;
-function drawPlans(){const old=rows;rows={};const l=plans.map(p=>{const k=p.id+(p.err||p.ask||(p.got||online?'':'?'));return rows[k]=old[k]||planRow(p,k)});
+function drawPlans(){const old=rows;rows={};const l=plans.map(p=>{const k=p.id+(p.err||p.ask||(p.got||online?'':'?'));return rows[k]=old[k]||planRow(p,k)}).filter((r,k)=>!plans[k].to||![...tasks,...rest].some(t=>t.id==plans[k].to));
   if(l.length!=$('plans').children.length||l.some((r,k)=>r!=$('plans').children[k]))hold($('plans'),()=>$('plans').replaceChildren(...l));mem.set('plans',plans)}
 function planRow(p,k){const off=k.endsWith('?')&&!p.ask,li=el('li',p.err||p.ask||off?'':'run'),r=el('div','r');li.dataset.id=p.id;r.append(el('span','',p.x));li.append(r);
   const del=icon('del','作罢',()=>drop(p.id));
   // 接口没填对时，先打开接口设置，接通以后自己接着拆
-  if(p.err){const b=icon('again','再纺织一次',()=>{const f=()=>{drop(p.id);weave(p.x,p.say)};if(!/API Key|接口|地址/.test(p.err))return f();openCfg(true);after=f});r.append(b,del);li.append(el('div','err',p.err))}
+  if(p.err){const b=icon('again',p.to?'再改一次':'再纺织一次',()=>{const f=()=>{drop(p.id);weave(p.x,p.say,p.to)};if(!/API Key|接口|地址/.test(p.err))return f();openCfg(true);after=f});r.append(b,del);li.append(el('div','err',p.err))}
   else if(p.ask){r.append(del);const f=el('form'),i=el('input'),b=el('button','','答');b.type='submit';i.ariaLabel=p.ask;i.maxLength=200;f.append(i,b);
-    f.onsubmit=e=>{e.preventDefault();const a=i.value.trim();if(!a){i.focus();return}drop(p.id);weave(p.x,`${p.say||p.x}\n问：${p.ask}\n答：${a}`)};li.append(el('div','',p.ask),f)}
+    f.onsubmit=e=>{e.preventDefault();const a=i.value.trim();if(!a){i.focus();return}drop(p.id);weave(p.x,`${p.say||p.x}\n问：${p.ask}\n答：${a}`,p.to)};li.append(el('div','',p.ask),f)}
   else if(off){r.append(icon('del','作罢',()=>drop(p.id)));li.append(el('div','err','等手表连上'))} // 没连上就不装作在拆；话已经留在中转站，手表连上就开始
   else{const i=el('i','','_');r.append(i,icon('del','作罢',()=>drop(p.id)));if(!still){const t=setInterval(()=>{if(li.isConnected)i.textContent=Array.from({length:4},junk).join('');else clearInterval(t)},90)}}
   return li}
 /** 去掉一行，手表和另一个网页也去掉 */
 const drop=id=>{plans=plans.filter(p=>p.id!=id);draw();send({t:'drop',id:newId(),x:id}).catch(()=>{})};
 /** 交给 LLM 拆。x 是显示的原话，say 是真正发出去的（答过问题的带着问和答） */
-async function weave(x,say=x){const p={id:newId(),x,say,at:Date.now()};plans.push(p);draw();
-  try{await act({t:'plan',id:p.id,x:say,d:x},true)}catch(e){p.err=e.message;draw()}}
-setInterval(()=>{let c=0;for(const p of plans)if(!p.err&&!p.ask&&(p.got?Date.now()-p.got>200000:Date.now()-p.at>432e5)){p.err=p.got?'LLM 没有回应':'手表没连上';c=1}if(c)draw()},5000);
+async function weave(x,say=x,to=''){const p={id:newId(),x,say,to,mine:1,at:Date.now()};plans.push(p);draw();
+  try{await act({t:'plan',id:p.id,x:say,d:x,...(to&&{to})},true)}catch(e){p.err=e.message;draw()}}
+setInterval(()=>{let c=0;for(const p of plans)if(!p.err&&!p.ask&&(p.got?Date.now()-p.got>320000:Date.now()-p.at>432e5)){p.err=p.got?'LLM 没有回应':'手表没连上';c=1}if(c)draw()},5000);
 
 // ---- 发给手表 ----
 /** LLM 的报错换成看得懂、知道怎么办的话；认不出来的原样显示 */
@@ -392,13 +400,14 @@ const nextAt=(c,after)=>{const d=new Date(after);d.setHours(c/60|0,c%60,0,0);if(
 const keepAs=(t,e,c,at)=>{delete t.e;delete t.c;delete t.due;if(e)t.e=1;if(c>=0){t.c=c;t.due=nextAt(c,at)}};
 const rings=(b,now)=>[...b.tasks,...(b.rest||[])].filter(t=>t.due<=now);
 /** 到点的任务回到最前面，从第一步做起；半小时内还在做别的，就排在它后面 */
-function ring(b,now){const hit=rings(b,now).sort((x,y)=>x.due-y.due);for(const t of hit){t.due=nextAt(t.c,now);if(!(now-t.did<=144e5))again(t);b.rest=(b.rest||[]).filter(y=>y!=t);b.tasks=b.tasks.filter(y=>y!=t);b.tasks.splice(now-b.tasks[0]?.did<18e5?1:0,0,t)}return hit.length>0}
+function ring(b,now){const hit=rings(b,now).sort((x,y)=>x.due-y.due);for(const t of hit){t.due=nextAt(t.c,now);if(!(now-t.did<=144e5))again(t);b.rest=(b.rest||[]).filter(y=>y!=t);b.tasks=b.tasks.filter(y=>y!=t);b.tasks.splice(!b.paused&&now-b.tasks[0]?.did<18e5?1:0,0,t)}if(hit.length)b.paused=false;return hit.length>0}
 const OPS={
   pin(b,o){const t=b.tasks.find(t=>t.id==o.x);if(t)return keepAs(t,o.v);const k=(b.rest||[]).findIndex(t=>t.id==o.x);if(k<0)return;keepAs(b.rest[k],o.v);if(!o.v)b.tasks.push(...b.rest.splice(k,1))}, // 固定，或取消固定
   clock(b,o){const at=o.at||Date.now(),r=b.rest??=[],z=r.findIndex(t=>t.id==o.x),k=b.tasks.findIndex(t=>t.id==o.x),t=r[z]||b.tasks[k];if(!t)return;keepAs(t,0,o.c,at);if(z>=0){if(o.c<0)b.tasks.push(...r.splice(z,1))}else if(o.c>=0&&!t.did&&!prog(t).done)r.push(...b.tasks.splice(k,1))}, // 定在每天几点，-1 是取消；还没动手的先放到下面，等到点
   nap(b,o){const k=b.tasks.findIndex(t=>t.id==o.x);if(k>=0)(b.rest??=[]).push(again(b.tasks.splice(k,1)[0]))}, // 撤回“重来”：放回做完的那些里
   done(b,o){const t=b.tasks[0],x=t&&t.steps[t.i];if(!x||x.s!=o.s)return;const was=structuredClone(t);x.d=true;t.did=o.at||Date.now();fateTrack(b,o.at||Date.now());grace(b,1);
     const g=t.steps.findIndex(y=>!y.d&&grp(y)==grp(x)),n=t.steps.findIndex((y,j)=>j>t.i&&!y.d),k=g>=0?g:n>=0?n:t.steps.findIndex(y=>!y.d);if(k<0){b.tasks.shift();b.gone={task:was,at:0,done:true};if(t.e||t.c>=0){if(t.due-t.did<216e5)t.due=nextAt(t.c,t.due);(b.rest??=[]).push(again(t))}}else t.i=k}, // 先做完同一步拆出来的其他小步，再接着往后做，后面都做完了才回头补前面没做的
+  untune(b,o){const g=b.tuned;if(g?.task.id!=o.x)return;b.tasks=b.tasks.filter(t=>t.id!=o.x);b.rest=(b.rest||[]).filter(t=>t.id!=o.x);if(g.at<0)b.rest.push(g.task);else b.tasks.splice(g.at,0,g.task);b.tuned=null}, // 撤回微调：换回改之前的那一份
   first(b,o){b.paused=false;const k=b.tasks.findIndex(t=>t.id==o.x);if(k>0)b.tasks.unshift(...b.tasks.splice(k,1))},
   move(b,o){const k=b.tasks.findIndex(t=>t.id==o.x),h=b.tasks[0];if(k<0)return;b.tasks.splice(o.to,0,...b.tasks.splice(k,1));if(b.tasks[0]!=h)b.paused=false},
   del(b,o){const k=b.tasks.findIndex(t=>t.id==o.x);if(k>=0)b.gone={task:b.tasks.splice(k,1)[0],at:k};else{const z=(b.rest||[]).findIndex(t=>t.id==o.x);if(z>=0)b.gone={task:b.rest.splice(z,1)[0],at:-1}}},
@@ -473,7 +482,8 @@ const petals=(()=>{const c=$('petals'),x=c.getContext('2d'),R=Math.random,S=48;l
   new ResizeObserver(paint).observe(v);new ResizeObserver(paint).observe($('stepActs'))})();
 let undoT;
 /** 做完一步、换一步、拆小、废止以后，20 秒内可以撤回。o 是撤回时要做的操作，可以有几个 */
-function undo(...o){const b=$('undo');clearTimeout(undoT);b.hidden=!o[0];if(!o[0])return;b.onclick=()=>{undo();fin='';op(...o)};undoT=setTimeout(()=>undo(),20000)}
+let tuned=''; // 刚微调好的任务：它的撤回放在这个任务下面，别的撤回在终端下面
+function undo(...o){const b=$('undo');clearTimeout(undoT);tuned=o[0]?.t=='untune'?o[0].x:'';b.hidden=!o[0]||!!tuned;if(!o[0])return;b.onclick=()=>{undo();fin='';op(...o)};undoT=setTimeout(()=>{const t=tuned;undo();if(t)draw()},20000)}
 /** 屏上看到的 = 手表最后一次发来的，加上之后各端做的操作。倒计时和加护也在这里算，规则和手表一样，所以手表没开时照样走 */
 function view(){const b=structuredClone(base);pend.forEach(o=>{ring(b,o.at);fateLate(b,o.at);OPS[o.t](b,o);fateTrack(b,o.at)});ring(b,Date.now());fateLate(b,Date.now());fate=b.fate||null;tasks=b.tasks;rest=b.rest||[];paused=b.paused;sets=b.set;if(drawn&&drawn!=fine())drawFine();if($('dlg').open)drawSets();
   if(!TRY&&sets&&'fine' in sets&&!mem.get('fineSent')){mem.set('fineSent',1);const k=FINE.indexOf(mem.get('fine'));if(k>=0&&k!=sets.fine)setTimeout(()=>op({t:'set',k:'fine',v:k}))}} // 手表刚换新版：把这个浏览器以前选的粗细交给它
@@ -490,7 +500,7 @@ const lastOne=t=>t.steps.every((x,k)=>x.d||k==t.i); // 做完这一步，整件�
 $('bStop').onclick=()=>{const x=wait;wait='';draw();act({t:'drop',x}).catch(()=>{})};
 /** 这一步做不动，让 LLM 换成几个更小的步骤。在列表里点现在这一步 */
 function smaller(){const c=cur();if(!c||wait)return;undo();const id=wait=mine=newId();draw();
-  act({t:'stuck',id,s:c.s}).catch(e=>{wait='';draw();tell(e.message,1)});setTimeout(()=>{if(wait==id){wait='';draw();tell('LLM 没有回应',1)}},200000)};
+  act({t:'stuck',id,s:c.s}).catch(e=>{wait='';draw();tell(e.message,1)});setTimeout(()=>{if(wait==id){wait='';draw();tell('LLM 没有回应',1)}},320000)};
 $('pause').onclick=()=>op({t:'pause',v:!paused});$('bGo').onclick=()=>op({t:'pause',v:false});
 $('in').oninput=()=>{const i=$('in'),a=i.selectionStart,y=scrollY;fill(i.value);i.setSelectionRange(a,a);scrollTo(0,y)};
 $('in').onkeydown=e=>{if(e.key=='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();plan()}};
@@ -511,7 +521,7 @@ const sent=new Set(), heard={}; // 这个网页自己发出去的记忆；另一
 let peerCfg='';
 /** 另一个网页做的、不改任务表的事：这里跟着显示 */
 function peer(m){const old=Date.now()-m.time;
-  if(m.t=='plan'&&m.d&&old<432e5&&!plans.some(p=>p.id==m.id)){plans.push({id:m.id,x:m.d,say:m.x,at:m.time});draw()} // 正在纺织；LLM 的提问在哪一端都能答
+  if(m.t=='plan'&&m.d&&old<432e5&&!plans.some(p=>p.id==m.id)){plans.push({id:m.id,x:m.d,say:m.x,to:m.to||'',at:m.time});draw()} // 正在纺织；LLM 的提问在哪一端都能答
   else if(m.t=='drop'){const n=plans.length;plans=plans.filter(p=>p.id!=m.x);if(wait==m.x)wait='';else if(n==plans.length)return;draw()}
   else if(m.t=='stuck'&&old<2e5&&!wait&&m.id!=mine&&cur()?.s==m.s){const id=wait=m.id;draw();clearTimeout(helloT);helloT=setTimeout(()=>{setOn(false);if(wait==id){wait='';draw()}},9000);setTimeout(()=>{if(wait==id){wait='';draw()}},2e5-old)} // 正在拆小
   else if(m.t=='mem'&&!sent.has(m.g)){const a=heard[m.g]??=[];a[m.k]=m.x;if(a.filter(x=>x!=null).length==m.n){delete heard[m.g];remember(a.join(''))}}
@@ -546,7 +556,7 @@ async function handle(m){
     if(m.id==peerCfg&&m.s=='ok')mem.set('llm',m.x);
     if(m.id==cfgId){clearTimeout(cfgT);$('note').className=m.s=='err'?'err':'';$('note').textContent=m.s=='err'?plain(m.x):'已接通 '+m.x;if(m.s=='ok'){mem.set('llm',m.x);if(after){const f=after;after=null;$('dlg').close();f()}}return}
     const p=plans.find(p=>p.id==m.id);
-    if(p){if(m.s=='got')p.got=Date.now();else if(m.s=='ask')p.ask=m.x;else if(m.s=='err')p.err=plain(m.x);else plans=plans.filter(q=>q!=p);draw();return}
+    if(p){if(m.s=='got')p.got=Date.now();else if(m.s=='ask')p.ask=m.x;else if(m.s=='err')p.err=plain(m.x);else{plans=plans.filter(q=>q!=p);if(p.to&&p.mine)undo({t:'untune',x:p.to})}draw();return}
     if(m.s=='err'){if(m.id==wait){wait='';tell(plain(m.x),1);draw()}}}
 
 let after=null,cfgT; // 接口通了以后接着做的事

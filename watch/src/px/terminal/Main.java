@@ -50,6 +50,9 @@ public final class Main extends Activity {
     /** 打开输入框，用手表自己的输入法写。ask 是 LLM 的提问，新写一件事时是空的；写好后交给 done */
     void write(String ask, java.util.function.Consumer<String> done) { write(ask, ask.isEmpty() ? "纺织" : "答", "_", done); }
 
+    /** 微调：说要怎么改 */
+    void tune(java.util.function.Consumer<String> done) { write("微调", "改", "_", done); }
+
     /** 问几点。7:30、730、7 点半、7 都认；认不出来就再问 */
     void clock(String was, java.util.function.IntConsumer done) {
         write("几点", "定", was, x -> {

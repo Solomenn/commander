@@ -35,14 +35,32 @@ public final class Link extends Service {
     private String memId = "";                                // 正在收哪一次改好的记忆
     private final java.util.TreeMap<Integer, String> memIn = new java.util.TreeMap<>();   // 已经收到的几份，按先后排
 
-    static volatile String splitting = "", splitId = "", fail = "";   // 正在拆小的那一步的编号，没在拆就是空的；这次拆小的编号；没拆成的原因，任务页显示一次
+    static volatile String splitting = "", splitId = "", fail = "", tuned = "";   // 正在拆小的那一步的编号，没在拆就是空的；这次拆小的编号；没拆成的原因，任务页显示一次；手表上刚说完、改好了的任务编号，任务页据此给出撤回
 
     /** 交给 LLM 拆：拆好了放进任务表；它要问就把提问发给三端 */
-    private void think(String id, String x) {
+    private void think(String id, String x, String to) {
         state(id, "got", "");
-        cpu.acquire(200000);
+        cpu.acquire(330000);
         llm.execute(() -> {
             try {
+                if (!to.isEmpty()) {                           // 微调：按他说的改 to 这个任务
+                    JSONObject t = Tasks.find(st, to), step = Tasks.step(st);
+                    if (t == null) throw new Exception("这个任务已经不在了。");
+                    JSONObject o = Llm.tune(st, t, x);
+                    if (dropped.contains(id)) return;
+                    String ask = o.optString("ask").trim();
+                    if (!ask.isEmpty()) { state(id, "ask", ask); if (plan(id) != null) plan(id).ask = ask; return; }
+                    Tasks.tune(st, t, o);
+                    JSONArray keep = o.optJSONArray("remember");
+                    for (int k = 0; keep != null && k < keep.length() && k < 5; k++) st.learn(keep.optString(k));
+                    plans.remove(plan(id));
+                    if (id.startsWith("w")) tuned = to;
+                    state(id, "ok", "");
+                    sync();
+                    JSONObject is = Tasks.step(st);
+                    if (is != null && (step == null || !step.optString("s").equals(is.optString("s")))) announce();
+                    return;
+                }
                 JSONObject was = Tasks.head(st);
                 JSONObject o = Llm.plan(st, x);
                 if (dropped.contains(id)) return;
@@ -63,7 +81,7 @@ public final class Link extends Service {
 
     /** 手表上开始纺织、答了提问或不拆了，告诉 iPhone 和 Mac */
     private void tell(String what, String x, Plan p) {
-        try { send(new JSONObject().put("t", what).put("id", p == null ? "" : p.id).put("x", x).put("d", p == null ? "" : p.x)); } catch (Exception ignored) { }
+        try { send(new JSONObject().put("t", what).put("id", p == null ? "" : p.id).put("x", x).put("d", p == null ? "" : p.x).put("to", p == null ? "" : p.to)); } catch (Exception ignored) { }
     }
 
     /** 告诉 iPhone 和 Mac：手表上点了拆小，那边也显示正在拆。s 是空的表示不拆了 */
@@ -71,19 +89,23 @@ public final class Link extends Service {
         try { send(new JSONObject().put("t", "wait").put("id", id).put("s", s)); } catch (Exception ignored) { }
     }
 
-    /** 一件正在纺织的事，哪一端发起的都算。x 是原话；say 是交给 LLM 的话，答过提问的带着问和答；ask 是 LLM 的提问；err 是没拆成的原因 */
-    static final class Plan { String id, x, say, ask = "", err = ""; }
+    /** 一件正在纺织的事，哪一端发起的都算。x 是原话；say 是交给 LLM 的话，答过提问的带着问和答；ask 是 LLM 的提问；err 是没拆成的原因；to 是要微调的任务编号，空的就是新的事 */
+    static final class Plan { String id, x, say, to = "", ask = "", err = ""; }
     static final java.util.List<Plan> plans = new java.util.concurrent.CopyOnWriteArrayList<>();
     static volatile int planTurn;                             // 上面这些每变一次加一，任务页据此重排
 
     private static Plan plan(String id) { for (Plan p : plans) if (p.id.equals(id)) return p; return null; }
 
     /** 手表上写了一件事（ask 是空的），或答了 LLM 的提问 */
-    static void weave(Context c, Plan was, String x) {
+    static void weave(Context c, Plan was, String x) { weave(c, was, x, was == null ? "" : was.to); }
+
+    /** to 不是空的：x 是要怎么改这个任务 */
+    static void weave(Context c, Plan was, String x, String to) {
         Plan p = new Plan();
+        p.to = to;
         p.id = "w" + SystemClock.elapsedRealtime();
         p.x = was == null ? x : was.x;
-        p.say = was == null ? x + "\n粗细：" + "粗中细".charAt(Store.get(c).set("fine")) : x.isEmpty() ? was.say : was.say + "\n问：" + was.ask + "\n答：" + x;
+        p.say = was == null ? to.isEmpty() ? x + "\n粗细：" + "粗中细".charAt(Store.get(c).set("fine")) : x : x.isEmpty() ? was.say : was.say + "\n问：" + was.ask + "\n答：" + x;
         if (was != null) unweave(c, was);
         plans.add(p);
         planTurn++;
@@ -132,7 +154,7 @@ public final class Link extends Service {
         }
         if (what.equals("drop")) { dropped.add(step); tell("drop", step, null); }
         Plan mine = what.equals("plan") ? plan(step) : null;
-        if (mine != null) { tell("plan", mine.say, mine); think(mine.id, mine.say); }
+        if (mine != null) { tell("plan", mine.say, mine); think(mine.id, mine.say, mine.to); }
         if (what.equals("unsplit") && splitting.equals(step)) { dropped.add(splitId); splitting = ""; waiting("", ""); changed.run(); }
         int ring = Tasks.ring(st), late = Tasks.late(st);
         if (late > 0 || ring > 0) { sync(); changed.run(); }
@@ -192,7 +214,7 @@ public final class Link extends Service {
         splitting = s;
         splitId = id;
         changed.run();
-        cpu.acquire(200000);                                   // LLM 想的时候手表不睡
+        cpu.acquire(330000);                                   // LLM 想的时候手表不睡
         llm.execute(() -> {
             try {
                 JSONObject now = Tasks.step(st);
@@ -274,8 +296,8 @@ public final class Link extends Service {
                 case "undo": Tasks.undo(st, x); sync(id); announce(); break;
                 case "join": Tasks.join(st, x, m.optString("s")); sync(id); announce(); break;
                 case "plan":
-                    if (!m.optString("d").isEmpty()) { Plan p = new Plan(); p.id = id; p.x = m.optString("d"); p.say = x; plans.add(p); planTurn++; changed.run(); }
-                    think(id, x);
+                    if (!m.optString("d").isEmpty()) { Plan p = new Plan(); p.id = id; p.x = m.optString("d"); p.say = x; p.to = m.optString("to"); plans.add(p); planTurn++; changed.run(); }
+                    think(id, x, m.optString("to"));
                     break;
                 case "done":
                     boolean moved = Tasks.done(st, m.optString("s"));
@@ -287,6 +309,7 @@ public final class Link extends Service {
                 case "time": Tasks.time(st, x, m.optString("s"), m.optInt("m", 5)); sync(id); break;
                 case "go": Tasks.go(st, x, m.optString("s")); sync(id); announce(); break;
                 case "del": Tasks.remove(st, x); sync(id); break;
+                case "untune": Tasks.untune(st, x); sync(id); break;
                 case "clock": Tasks.clock(st, x, m.optInt("c", -1)); sync(id); break;
                 case "pin": Tasks.pin(st, x, m.optBoolean("v")); sync(id); break;
                 case "nap": Tasks.nap(st, x); sync(id); break;
