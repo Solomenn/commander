@@ -193,6 +193,40 @@ final class Tasks {
         } catch (Exception e) { return 0; }
     }
 
+    /** 撤销做过的一步：去掉划线，这个任务回到这一步，任务的顺序不动 */
+    static synchronized void back(Store st, String id, String s) throws Exception {
+        JSONArray a = all(st);
+        for (int k = 0; k < a.length(); k++) {
+            JSONObject t = a.getJSONObject(k);
+            JSONArray l = t.getJSONArray("steps");
+            for (int j = 0; t.optString("id").equals(id) && j < l.length(); j++) {
+                JSONObject x = l.getJSONObject(j);
+                if (!x.optString("s").equals(s) || !x.optBoolean("d")) continue;
+                x.remove("d");
+                t.put("i", j);
+                grace(st, -1);
+                save(st, a);
+                return;
+            }
+        }
+    }
+
+    /** 撤回“换一步”和“撤销一步”：任务排第几、做到哪一步都放回原样。s 是原来做到的那一步；d 是要重新算做完的那一步，没有就是空的 */
+    static synchronized void seat(Store st, String id, String s, int to, String d) throws Exception {
+        JSONArray a = all(st), b = new JSONArray();
+        JSONObject t = take(a, id);
+        if (t == null) return;
+        JSONArray l = t.getJSONArray("steps");
+        for (int j = 0; j < l.length(); j++) if (l.getJSONObject(j).optString("s").equals(s) && !l.getJSONObject(j).optBoolean("d")) t.put("i", j);
+        for (int j = 0; !d.isEmpty() && j < l.length(); j++) {
+            JSONObject x = l.getJSONObject(j);
+            if (x.optString("s").equals(d) && !x.optBoolean("d") && j != t.optInt("i")) { x.put("d", true); grace(st, 1); }
+        }
+        int at = Math.max(0, Math.min(to, a.length()));
+        for (int k = 0; k <= a.length(); k++) { if (k == at) b.put(t); if (k < a.length()) b.put(a.get(k)); }
+        save(st, b);
+    }
+
     /** 撤回“重来”：放回做完的那些里 */
     static synchronized void nap(Store st, String id) throws Exception {
         JSONArray a = all(st);

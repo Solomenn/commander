@@ -45,13 +45,13 @@ public final class Main extends Activity {
         getSystemService(NotificationManager.class).cancel(2);
     }
 
-    private String draft = "";                               // 写到一半退出来的那件事，下次打开接着写
+    private final java.util.Map<String, String> drafts = new java.util.HashMap<>();      // 写到一半退出来的话，下次打开同一个地方接着写
 
     /** 打开输入框，用手表自己的输入法写。ask 是 LLM 的提问，新写一件事时是空的；写好后交给 done */
-    void write(String ask, java.util.function.Consumer<String> done) { write(ask, ask.isEmpty() ? "纺织" : "答", "_", done); }
+    void write(String ask, java.util.function.Consumer<String> done) { write(ask, ask, ask.isEmpty() ? "纺织" : "答", "_", done); }
 
-    /** 微调：说要怎么改 */
-    void tune(java.util.function.Consumer<String> done) { write("微调", "改", "_", done); }
+    /** 微调编号是 id 的任务：说要怎么改 */
+    void tune(String id, java.util.function.Consumer<String> done) { write("微调" + id, "微调", "改", "_", done); }
 
     /** 用滚轮选几点；was 是原来的时间，从 0 点起的分钟数 */
     void clock(int was, java.util.function.IntConsumer done) {
@@ -62,11 +62,12 @@ public final class Main extends Activity {
         w.requestFocus();
     }
 
-    private void write(String ask, String say, String hint, java.util.function.Consumer<String> done) {
+    /** key：写到一半的话按它存 */
+    private void write(String key, String ask, String say, String hint, java.util.function.Consumer<String> done) {
         float u = getResources().getDisplayMetrics().widthPixels / 466f;
         Typeface pixel = Typeface.createFromAsset(getAssets(), "pixel.otf");
         Dialog d = new Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
-        LinearLayout l = new LinearLayout(this) {              // 向右滑：退出，写了一半的“纺织”留着
+        LinearLayout l = new LinearLayout(this) {              // 向右滑：退出，写了一半的话留着
             private float x, y;
             @Override public boolean onInterceptTouchEvent(android.view.MotionEvent m) {
                 if (m.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { x = m.getX(); y = m.getY(); }
@@ -88,9 +89,10 @@ public final class Main extends Activity {
         e.setMaxLines(4);
         e.setHint(hint);
         boolean[] sent = {false};
-        if (ask.isEmpty()) { e.setText(draft); e.setSelection(e.length()); }
-        d.setOnDismissListener(x -> { if (ask.isEmpty()) draft = sent[0] ? "" : e.getText().toString(); });
+        d.setOnDismissListener(x -> drafts.put(key, sent[0] ? "" : e.getText().toString()));
         e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(ask.isEmpty() ? 600 : 200)});
+        e.setText(drafts.getOrDefault(key, ""));
+        e.setSelection(e.length());
         e.setInputType(InputType.TYPE_CLASS_TEXT);
         e.setHorizontallyScrolling(false);
         e.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);

@@ -71,7 +71,7 @@ const on={
     try{const small=clean(await split(t),5);if(off.has(m.id))return;const k=t.steps.indexOf(now);if(W.tasks[0]!=t||k!=t.i||!small.length)return sync('');
       t.steps.splice(k,1,...small.map(x=>({...x,p:now.p||now.s,px:now.px||now.x,pm:now.pm||now.m})));sync('')}catch(e){st(m.id,'err',e.message)}},
   async cfg(m){W.base=m.base;W.model=m.model;if(m.key)W.key=m.key;keep();try{await call('只回一个字。','好','');st(m.id,'ok',W.model)}catch(e){st(m.id,'err',e.message)}}};
-for(const k of ['done','first','go','del','pause','undo','join','move','set','time','pin','nap','clock','untune'])on[k]=m=>{
+for(const k of ['done','first','go','del','pause','undo','join','move','set','time','pin','nap','clock','untune','back','seat'])on[k]=m=>{
   OPS[k](W,m);sync(m.id)};
 setInterval(()=>{if(ring(W,Date.now())|fateLate(W,Date.now()))sync('')},3000); // 倒计时走完就减加护
 send=async o=>{setTimeout(()=>on[o.t](structuredClone(o)))};

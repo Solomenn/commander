@@ -98,6 +98,8 @@ final class Screen extends View {
     private ValueAnimator glide;
     private boolean own;                                      // 正在处理手表自己这边的改动
     private final Runnable pick = () -> { if (axis == 0 && speed != null && from == 1 && pages[0].grab(yPrev)) axis = 3; };   // 在任务上按住一会儿：开始拖
+    private final Runnable keep = () -> { if (axis == 0 && speed != null && from == 1) pages[0].held(); };                                 // 在做过的一步上长按：撤销
+    private String looking = "";                              // 正在看做过的哪一步时，记着正在做的是哪一步；没在看就是空的
 
     Screen(Context c, Store st) {
         super(c);
@@ -115,7 +117,7 @@ final class Screen extends View {
         });
     }
 
-    void pause() { beep.stop(); lock(); turn(0, false); }
+    void pause() { beep.stop(); unlook(); lock(); turn(0, false); }
 
     /** 停在终端以外的一页时，返回那一页 */
     private Page shown() { return page == 0 || page != Math.round(page) ? null : pages[Math.round(page) - 1]; }
@@ -130,14 +132,28 @@ final class Screen extends View {
         glide.start();
     }
 
+    /** 到终端上看任务 t 里做过的一步 s，任务不变。翻回任务页就看完了 */
+    void look(JSONObject t, JSONObject s) {
+        JSONObject now = Tasks.step(st);
+        looking = "=" + (now == null ? "" : now.optString("s"));
+        name = t.optString("title");
+        show(s);
+        turn(0, true);
+    }
+    private String name = "";                                 // 正在看的那一步是哪个任务的
+    private void unlook() { if (looking.isEmpty()) return; looking = ""; step = null; beep.stop(); mode = IDLE; }
+
     /** 停稳了：没露出来的页都回到最上面 */
     private void arrive() {
+        if (page > 0 && !looking.isEmpty()) { unlook(); own = true; refresh(); own = false; }
+        if (!looking.isEmpty()) { invalidate(); return; }     // 看完翻回任务页，还停在原来的地方
         for (int k = 0; k < pages.length; k++) if (page != k + 1) pages[k].reset();
         invalidate();
     }
 
     /** 按了返回键：回上一页。已经在终端就返回 false */
     boolean home() {
+        if (page == 0 && !looking.isEmpty()) { turn(1, true); return true; }    // 看做过的一步时，返回到任务页
         if (page == 0) return false;
         turn((int) Math.ceil(page) - 1, true);
         return true;
@@ -173,13 +189,14 @@ final class Screen extends View {
             y0 = yPrev = e.getY();
             dx = dy = 0;
             if (shown() != null) shown().press(x0, y0);
-            if (page == 1) postDelayed(pick, 350);
+            if (page == 1) { postDelayed(pick, 350); postDelayed(keep, 600); }
         }
         if (speed == null) return false;
         speed.addMovement(e);
         Page q = from == 0 || from != Math.round(from) ? null : pages[Math.round(from) - 1];
         if ((a == MotionEvent.ACTION_MOVE || up) && axis == 0 && Math.hypot(dx, dy) > slop) {
             removeCallbacks(pick);
+            removeCallbacks(keep);
             boolean side = Math.abs(dx) > Math.abs(dy) * 1.2f && (from > 0 || dx < 0);
             axis = side ? 1 : q != null && q.onGrip() && q.grab(e.getY()) ? 3 : 2;
             if (axis == 1) {
@@ -202,6 +219,7 @@ final class Screen extends View {
         yPrev = e.getY();
         if (up || a == MotionEvent.ACTION_CANCEL) {
             removeCallbacks(pick);
+            removeCallbacks(keep);
             speed.computeCurrentVelocity(1000);
             float vx = speed.getXVelocity();
             speed.recycle();
@@ -233,7 +251,7 @@ final class Screen extends View {
         if (a == MotionEvent.ACTION_DOWN) spent = false;
         if (spent) return true;
         if (swipe(e)) { uncut(); return true; }
-        boolean still = mode == TEXT && t0 != 0 && SystemClock.uptimeMillis() - t0 >= BODY1;   // 破译完了
+        boolean still = mode == TEXT && looking.isEmpty() && t0 != 0 && SystemClock.uptimeMillis() - t0 >= BODY1;   // 破译完了
         if (a == MotionEvent.ACTION_DOWN) {
             g.setIsLongpressEnabled(mode == IDLE);
             pressed = still && (unlocked || busy()) ? key(e) : 0;      // 正在拆时不用解锁，_CANCEL_ 直接点得到
@@ -276,7 +294,7 @@ final class Screen extends View {
             setSystemGestureExclusionRects(java.util.Collections.singletonList(new Rect(0, 0, r - l, b - t)));
     }
 
-    boolean locked() { return mode == TEXT && !unlocked && locks(); }
+    boolean locked() { return looking.isEmpty() && mode == TEXT && !unlocked && locks(); }
 
     /** 设置里开着锁屏吗。关着时，CLEAR 一直露在外面，做完的那句话点一下就收起 */
     private boolean locks() { return st.set("lock") > 0; }
@@ -344,6 +362,11 @@ final class Screen extends View {
         if (!Link.tuned.isEmpty()) { ((Todo) pages[0]).tuned(Link.tuned); Link.tuned = ""; }
         if (!Link.fail.isEmpty()) { ((Todo) pages[0]).failed(Link.fail); Link.fail = ""; }
         if (mode == CLEAR) return;
+        if (!looking.isEmpty()) {                             // 正在看做过的一步：正在做的没变就接着看
+            JSONObject at = Tasks.step(st);
+            if (st.peek() == null && looking.equals("=" + (at == null ? "" : at.optString("s")))) { invalidate(); return; }
+            unlook();
+        }
         int was = mode;
         if (mode == TEXT && step != null && unlocked != !locks() && heldAt == 0 && !opening) lock();    // 刚在网页上改了锁屏
         JSONObject now = Tasks.step(st);
@@ -614,7 +637,7 @@ final class Screen extends View {
     private void name(Canvas c) {
         JSONObject h = Tasks.head(st);
         if (h == null) return;                                // 刚在 iPhone 或 Mac 上删掉或做完，画面还没换
-        String t = h.optString("title");
+        String t = looking.isEmpty() ? h.optString("title") : name;
         float y = getHeight() * .172f, room = chord(y - 30 * unit(), y);
         font(36 * unit());
         if (p.measureText(t) > room) font(24 * unit());
@@ -750,7 +773,7 @@ final class Screen extends View {
             if (g[k] == 2) p.setShadowLayer(w * .022f, 0, 0, GLOW); else p.clearShadowLayer();
             c.drawRect(x, y, x + q, y + q, p);
         }
-        if (!unlocked && !busy() || mode == CLEAR) return;
+        if (!looking.isEmpty() || !unlocked && !busy() || mode == CLEAR) return;
         button(c, busy() ? "_CANCEL_" : turning() ? unravel() : "_CLEAR_", w / 2, INK);
     }
 
@@ -870,7 +893,7 @@ final class Screen extends View {
         }
         c.restore();
         if (mode == CLEAR) return;
-        if (step != null) { frame(c); name(c); foot(c, true); }
+        if (step != null) { if (looking.isEmpty()) frame(c); name(c); foot(c, looking.isEmpty()); }     // 看做过的一步时，不画正在做的那一步的进度和倒计时
         if (bye()) { if (t >= BODY1 + BYE) { post(() -> { if (bye()) leave(); }); return; } }
         if (bye()) seal(c, t - BODY0);
         else if (done) guard(c);

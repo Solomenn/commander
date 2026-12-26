@@ -32,6 +32,9 @@ abstract class Page {
         release();
     }
 
+    /** 按住不动 0.6 秒，只有任务页用 */
+    void held() { }
+
     // ---- 拖动排序，只有任务页用 ----
     /** 开始拖按着的这一行；拖不了就返回 false */
     boolean grab(float y) { return false; }
