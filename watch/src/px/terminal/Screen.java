@@ -232,14 +232,19 @@ final class Screen extends View {
         int a = e.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN) spent = false;
         if (spent) return true;
-        if (swipe(e)) return true;
-        boolean still = mode == TEXT && !busy() && t0 != 0 && SystemClock.uptimeMillis() - t0 >= BODY1;   // 破译完了
+        if (swipe(e)) { uncut(); return true; }
+        boolean still = mode == TEXT && t0 != 0 && SystemClock.uptimeMillis() - t0 >= BODY1;   // 破译完了
         if (a == MotionEvent.ACTION_DOWN) {
             g.setIsLongpressEnabled(mode == IDLE);
-            pressed = still && unlocked && e.getY() > getHeight() * BOTTOM ? 1 : 0;
+            pressed = still && unlocked ? key(e) : 0;
             if (still && !unlocked) {
                 heldAt = SystemClock.uptimeMillis();
                 postDelayed(unlock, HOLD);
+                invalidate();
+            } else if (still && step != null && !busy()) {     // 露出 _CLEAR_ 以后再按住：按满就把这一步拆小
+                cutAt = SystemClock.uptimeMillis();
+                removeCallbacks(relock);
+                postDelayed(cut, HOLD);
                 invalidate();
             }
             if (still) { downX = e.getX(); downY = e.getY(); }
@@ -250,11 +255,17 @@ final class Screen extends View {
                 heldAt = 0;
                 invalidate();
             }
-        } else if (a == MotionEvent.ACTION_UP && pressed != 0) {
-            boolean in = unlocked && e.getY() > getHeight() * BOTTOM;
+        } else if (cutAt != 0 && (a == MotionEvent.ACTION_CANCEL || a == MotionEvent.ACTION_POINTER_DOWN || Math.hypot(e.getX() - downX, e.getY() - downY) > getWidth() * .08f || a == MotionEvent.ACTION_UP && turning())) {
+            uncut();                                           // 没按满就松手，或手指滑开了：什么都不做
             pressed = 0;
-            if (in) { done(); return true; }
+        } else if (a == MotionEvent.ACTION_UP && pressed != 0) {
+            uncut();
+            int k = unlocked && key(e) == pressed ? pressed : 0;
+            pressed = 0;
+            if (k == 1) { done(); return true; }
+            if (k == 3) { lock(); Link.act(getContext(), "unsplit", step.optString("s")); return true; }
         }
+        if (a == MotionEvent.ACTION_UP && cutAt != 0) uncut();
         return g.onTouchEvent(e);
     }
 
@@ -273,8 +284,9 @@ final class Screen extends View {
     private void lock() {
         opening = false;
         unlocked = !locks() && step != null;
-        heldAt = 0;
+        heldAt = cutAt = 0;
         pressed = 0;
+        removeCallbacks(cut);
         removeCallbacks(unlock);
         removeCallbacks(relock);
         invalidate();
@@ -330,7 +342,7 @@ final class Screen extends View {
     /** 按现在保存的东西决定显示哪种画面；正在看的做完的那句话不打断。 */
     void refresh() {
         if (!Link.tuned.isEmpty()) { ((Todo) pages[0]).tuned(Link.tuned); Link.tuned = ""; }
-        if (!Link.fail.isEmpty()) { ((Todo) pages[0]).failed(Link.fail); Link.fail = ""; }
+        if (!Link.fail.isEmpty()) { ((Todo) pages[0]).failed(Link.fail); Link.fail = ""; if (asked && page == 0) turn(1, true); asked = false; }
         if (mode == CLEAR) return;
         int was = mode;
         if (mode == TEXT && step != null && unlocked != !locks() && heldAt == 0 && !opening) lock();    // 刚在网页上改了锁屏
@@ -565,6 +577,38 @@ final class Screen extends View {
         }
     }
 
+    private boolean asked;                                    // 刚在终端上按住拆小：没拆成就翻到任务页，原因写在那里
+    private long cutAt;                                       // 露出 _CLEAR_ 后，从什么时候开始按住；没按就是 0
+
+    /** 按住超过 0.3 秒：不是轻点，_CLEAR_ 变成 _UNRAVEL_ */
+    private boolean turning() { return cutAt != 0 && SystemClock.uptimeMillis() - cutAt > 300; }
+
+    private final Runnable cut = () -> {
+        cutAt = 0;
+        pressed = 0;
+        if (mode != TEXT || step == null || busy()) return;
+        spent = true;                                         // 这根手指接下来松开，不再算点了什么
+        lock();
+        asked = true;
+        Link.buzz(getContext(), 0, 120);
+        Link.act(getContext(), "split", step.optString("s"));
+        invalidate();
+    };
+
+    private void uncut() {
+        if (cutAt == 0) return;
+        cutAt = 0;
+        removeCallbacks(cut);
+        if (unlocked && locks()) postDelayed(relock, OPEN);
+        invalidate();
+    }
+
+    /** 手指在哪个按钮上：1 _CLEAR_，3 _CANCEL_，0 都不在 */
+    private int key(MotionEvent e) {
+        if (e.getY() <= getHeight() * BOTTOM) return 0;
+        return busy() ? 3 : 1;
+    }
+
     /** 拆小时，终端上一直是乱码流 */
     private boolean busy() { return mode == TEXT && step != null && Link.splitting.equals(step.optString("s")); }
 
@@ -686,7 +730,7 @@ final class Screen extends View {
         c.restore();
     }
 
-    /** 步骤画面的上下两头：上面一排方块，做完的实心、正在做的最亮、没做的空心；下面是 _CLEAR_ 按钮 */
+    /** 步骤画面的上下两头：上面一排方块，做完的实心、正在做的最亮、没做的空心；下面是 _CLEAR_ 按钮，按住时变成 _UNRAVEL_ */
     private void frame(Canvas c) {
         JSONObject t = Tasks.head(st);
         if (t == null) return;
@@ -708,12 +752,22 @@ final class Screen extends View {
             if (g[k] == 2) p.setShadowLayer(w * .022f, 0, 0, GLOW); else p.clearShadowLayer();
             c.drawRect(x, y, x + q, y + q, p);
         }
-        if (unlocked && mode != CLEAR && !busy()) { button(c, "_CLEAR_", w / 2, INK); }
+        if (!unlocked || mode == CLEAR) return;
+        button(c, busy() ? "_CANCEL_" : turning() ? unravel() : "_CLEAR_", w / 2, INK);
     }
 
-    /** 锁着时按住屏幕：边上一圈光填满就开了 */
+    /** _UNRAVEL_ 从乱码里逐字定住 */
+    private String unravel() {
+        StringBuilder b = new StringBuilder("_UNRAVEL_");
+        long t = SystemClock.uptimeMillis() - cutAt - 300;
+        for (int k = 1; k < b.length() - 1; k++) if (t < 60 + (k * 211 % 340)) b.setCharAt(k, junk().charAt(0));
+        return b.toString();
+    }
+
+    /** 按住屏幕：边上一圈光填满，锁着的就开了，露出 _CLEAR_ 的就把这一步拆小 */
     private void guard(Canvas c) {
-        if (unlocked || !locks() || heldAt == 0) return;
+        long at = turning() ? cutAt : unlocked || !locks() ? 0 : heldAt;
+        if (at == 0) { if (cutAt != 0) postInvalidateOnAnimation(); return; }
         float w = getWidth();
         float in = w * .018f;
         p.setAntiAlias(true);
@@ -721,7 +775,7 @@ final class Screen extends View {
         p.setStrokeWidth(w * .016f);
         p.setColor(INK);
         glow();
-        c.drawArc(in, in, w - in, w - in, -90, 360 * Math.min(1, (SystemClock.uptimeMillis() - heldAt) / (float) HOLD), false, p);
+        c.drawArc(in, in, w - in, w - in, -90, 360 * Math.min(1, (SystemClock.uptimeMillis() - at) / (float) HOLD), false, p);
         p.clearShadowLayer();
         postInvalidateOnAnimation();
     }

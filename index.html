@@ -64,7 +64,7 @@ header{display:flex;align-items:center;min-height:44px;margin:0 6px 0 0}
 #stepActs.keep[hidden]{display:flex!important;opacity:.3;pointer-events:none}
 #stepActs button{flex:1;min-height:56px;font-size:24px;line-height:1;color:#A9BBD0;background:#151C26;box-shadow:0 -2px 0 #364354,0 2px 0 #364354,-2px 0 0 #364354,2px 0 0 #364354}
 #stepActs #bDone,#stepActs #bGo{flex:1.6;color:#F2F7FC;background:#234A75;box-shadow:0 -2px 0 #6FA3D8,0 2px 0 #6FA3D8,-2px 0 0 #6FA3D8,2px 0 0 #6FA3D8}
-#stepActs button:hover{background:#263140}#stepActs #bDone:hover,#stepActs #bGo:hover{background:#30639B}#stepActs button:active,#stepActs #bDone:active{background:#DCE5EE;color:#0B1118}
+#bDone{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}#stepActs #bDone.cut,#stepActs #bDone.cut:active{color:#F2F7FC;background:linear-gradient(#6FA3D8,#6FA3D8) 0 0/0 100% no-repeat #234A75;transition:none;animation:unravel .7s linear forwards}@keyframes unravel{to{background-size:100% 100%}}#stepActs button:hover{background:#263140}#stepActs #bDone:hover,#stepActs #bGo:hover{background:#30639B}#stepActs button:active,#stepActs #bDone:active{background:#DCE5EE;color:#0B1118}
 
 /* ---- 写事情的地方：没有框，只有一条线 ---- */
 #mid{position:relative;height:32px;margin:4px 0;display:flex;align-items:center}#say{color:var(--mute);overflow-wrap:anywhere;flex:1}#say.err{color:var(--red)}
@@ -142,7 +142,7 @@ input{display:block;width:100%;min-height:42px;padding:4px 0;font:inherit;font-s
   <button class="ic" id="gear" aria-label="设置" title="设置"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><rect x="13" y="4" width="6" height="6"/><rect x="5" y="14" width="6" height="6"/></svg></button>
 </header>
 <section id="term"><canvas id="fx" aria-hidden="true"></canvas><div id="view" aria-live="polite"></div><div id="fate" hidden><span id="grace"></span><span id="clock"><button id="less" aria-label="减少时间" hidden>−</button><button id="time" aria-label="这一步的时间，点一下可以改"></button><button id="more" aria-label="增加时间" hidden>+</button></span><span id="name"></span></div><i id="fuse" hidden></i></section>
-<div class="acts" id="stepActs" hidden><button id="bDone">_CLEAR_</button><button id="bStop" hidden>作罢</button><button id="bGo" hidden>睁开双目</button></div>
+<div class="acts" id="stepActs" hidden><button id="bDone">_CLEAR_</button><button id="bStop" title="取消" hidden>_CANCEL_</button><button id="bGo" hidden>睁开双目</button></div>
 </div>
 <div id="mid"><p id="say" role="status"></p><button id="undo" hidden>撤回</button></div>
 <div id="box">
@@ -363,13 +363,13 @@ const list=()=>tasks;
 function drawPlans(){const old=rows;rows={};const l=plans.map(p=>{const k=p.id+(p.err||p.ask||(p.got||online?'':'?'));return rows[k]=old[k]||planRow(p,k)}).filter((r,k)=>!plans[k].to||![...tasks,...rest].some(t=>t.id==plans[k].to));
   if(l.length!=$('plans').children.length||l.some((r,k)=>r!=$('plans').children[k]))hold($('plans'),()=>$('plans').replaceChildren(...l));mem.set('plans',plans)}
 function planRow(p,k){const off=k.endsWith('?')&&!p.ask,li=el('li',p.err||p.ask||off?'':'run'),r=el('div','r');li.dataset.id=p.id;r.append(el('span','',p.x));li.append(r);
-  const del=icon('del','作罢',()=>drop(p.id));
+  const del=icon('del','取消',()=>drop(p.id));
   // 接口没填对时，先打开接口设置，接通以后自己接着拆
   if(p.err){const b=icon('again',p.to?'再改一次':'再纺织一次',()=>{const f=()=>{drop(p.id);weave(p.x,p.say,p.to)};if(!/API Key|接口|地址/.test(p.err))return f();openCfg(true);after=f});r.append(b,del);li.append(el('div','err',p.err))}
   else if(p.ask){r.append(del);const f=el('form'),i=el('input'),b=el('button','','答');b.type='submit';i.ariaLabel=p.ask;i.maxLength=200;f.append(i,b);
     f.onsubmit=e=>{e.preventDefault();const a=i.value.trim();if(!a){i.focus();return}drop(p.id);weave(p.x,`${p.say||p.x}\n问：${p.ask}\n答：${a}`,p.to)};li.append(el('div','',p.ask),f)}
-  else if(off){r.append(icon('del','作罢',()=>drop(p.id)));li.append(el('div','err','等手表连上'))} // 没连上就不装作在拆；话已经留在中转站，手表连上就开始
-  else{const i=el('i','','_');r.append(i,icon('del','作罢',()=>drop(p.id)));if(!still){const t=setInterval(()=>{if(li.isConnected)i.textContent=Array.from({length:4},junk).join('');else clearInterval(t)},90)}}
+  else if(off){r.append(icon('del','取消',()=>drop(p.id)));li.append(el('div','err','等手表连上'))} // 没连上就不装作在拆；话已经留在中转站，手表连上就开始
+  else{const i=el('i','','_');r.append(i,icon('del','取消',()=>drop(p.id)));if(!still){const t=setInterval(()=>{if(li.isConnected)i.textContent=Array.from({length:4},junk).join('');else clearInterval(t)},90)}}
   return li}
 /** 去掉一行，手表和另一个网页也去掉 */
 const drop=id=>{plans=plans.filter(p=>p.id!=id);draw();send({t:'drop',id:newId(),x:id}).catch(()=>{})};
@@ -495,7 +495,12 @@ let drawn='';
 function drawFine(){drawn=fine();$('fine').replaceChildren(...FINE.map((x,k)=>{const b=el('button','w'+k);b.type='button';b.role='radio';b.ariaLabel=b.title=x;b.ariaChecked=x==fine();b.append(el('i'));b.onclick=()=>{mem.set('fine',x);if(sets&&'fine' in sets&&x!=fine())op({t:'set',k:'fine',v:k});drawFine();tell(x);setTimeout(()=>{if($('say').textContent==x)tell('')},1500);$('fine').children[k].focus()};return b}))}
 drawFine();
 $('bPlan').onclick=plan;
-$('bDone').onclick=()=>{const c=cur(),t=tasks[0];if(!c||wait)return;const last=lastOne(t);clear(last&&t,tasks,c.s);op({t:'done',s:c.s});undo(last?{t:'undo',x:t.id,gone:{task:t,at:0,done:true}}:{t:'go',x:t.id,s:c.s})};
+/** 按住 _CLEAR_ 满 1 秒：把这一步拆小。超过 0.3 秒字就变成 _UNRAVEL_，没按满松手什么都不做 */
+let held=0,holds=[];
+{const b=$('bDone'),end=()=>{holds.forEach(clearTimeout);holds=[];if(b.classList.contains('cut')){b.classList.remove('cut');b.textContent='_CLEAR_'}};
+  b.onpointerdown=e=>{held=0;if(e.button||!cur()||wait)return;end();holds=[setTimeout(()=>{held=1;b.classList.add('cut');b.textContent='_UNRAVEL_';b.busy=0;stirText(b)},300),setTimeout(()=>{end();smaller()},1000)]};
+  b.onpointerup=b.onpointerleave=b.onpointercancel=end;b.oncontextmenu=e=>e.preventDefault()}
+$('bDone').onclick=()=>{if(held){held=0;return}const c=cur(),t=tasks[0];if(!c||wait)return;const last=lastOne(t);clear(last&&t,tasks,c.s);op({t:'done',s:c.s});undo(last?{t:'undo',x:t.id,gone:{task:t,at:0,done:true}}:{t:'go',x:t.id,s:c.s})};
 const lastOne=t=>t.steps.every((x,k)=>x.d||k==t.i); // 做完这一步，整件事就做完了
 $('bStop').onclick=()=>{const x=wait;wait='';draw();act({t:'drop',x}).catch(()=>{})};
 /** 这一步做不动，让 LLM 换成几个更小的步骤。在列表里点现在这一步 */
@@ -523,7 +528,7 @@ let peerCfg='';
 function peer(m){const old=Date.now()-m.time;
   if(m.t=='plan'&&m.d&&old<432e5&&!plans.some(p=>p.id==m.id)){plans.push({id:m.id,x:m.d,say:m.x,to:m.to||'',at:m.time});draw()} // 正在纺织；LLM 的提问在哪一端都能答
   else if(m.t=='drop'){const n=plans.length;plans=plans.filter(p=>p.id!=m.x);if(wait==m.x)wait='';else if(n==plans.length)return;draw()}
-  else if(m.t=='stuck'&&old<2e5&&!wait&&m.id!=mine&&cur()?.s==m.s){const id=wait=m.id;draw();clearTimeout(helloT);helloT=setTimeout(()=>{setOn(false);if(wait==id){wait='';draw()}},9000);setTimeout(()=>{if(wait==id){wait='';draw()}},2e5-old)} // 正在拆小
+  else if(m.t=='stuck'&&old<32e4&&!wait&&m.id!=mine&&cur()?.s==m.s){const id=wait=m.id;draw();clearTimeout(helloT);helloT=setTimeout(()=>{setOn(false);if(wait==id){wait='';draw()}},9000);setTimeout(()=>{if(wait==id){wait='';draw()}},32e4-old)} // 正在拆小
   else if(m.t=='mem'&&!sent.has(m.g)){const a=heard[m.g]??=[];a[m.k]=m.x;if(a.filter(x=>x!=null).length==m.n){delete heard[m.g];remember(a.join(''))}}
   else if(m.t=='cfg')peerCfg=m.id}
 /** 记忆换成 x。正在改的时候来了新的：新的几行接在后面，不盖掉改的 */
@@ -551,7 +556,7 @@ async function handle(m){
       if(p.a.filter(Boolean).length==m.n){const got=m.z?await unzip(p.a.join('')):p.a.flat(),t=got.a||got;turn((l,o,c)=>{const was=base.fate||noFate();
         base={tasks:fresh(t),rest:got.rest||m.rest||[],rev:m.rev,paused:m.pause,set:m.set,fate:m.fate||was};if(!m.z)pend=[]; // 很旧的手表版本，不会说做了哪一条
         if(!m.fate){const n=o&&t.find(t=>t.id==o.id);if(!m.mine&&c&&(n?prev(n,c):!pend.length&&lastOne(o)))grace(base,1);fateTrack(base,m.time||Date.now())}})}return} // 手表是旧版、不发倒计时和加护：这里自己算
-    if(m.t=='wait'){if(!m.s?wait:!wait&&cur()?.s==m.s&&Date.now()-m.time<2e5){const id=wait=m.s?m.id:'';draw();if(id)setTimeout(()=>{if(wait==id){wait='';draw()}},2e5)}return} // 手表上点了拆小，或不拆了
+    if(m.t=='wait'){if(!m.s?wait:!wait&&cur()?.s==m.s&&Date.now()-m.time<32e4){const id=wait=m.s?m.id:'';draw();if(id)setTimeout(()=>{if(wait==id){wait='';draw()}},32e4)}return} // 手表上点了拆小，或不拆了
     if(m.t!='st')return;
     if(m.id==peerCfg&&m.s=='ok')mem.set('llm',m.x);
     if(m.id==cfgId){clearTimeout(cfgT);$('note').className=m.s=='err'?'err':'';$('note').textContent=m.s=='err'?plain(m.x):'已接通 '+m.x;if(m.s=='ok'){mem.set('llm',m.x);if(after){const f=after;after=null;$('dlg').close();f()}}return}
@@ -577,7 +582,7 @@ $('dlg').querySelector('form').onsubmit=async e=>{e.preventDefault();const base=
 $('gear').onclick=openCfg;
 // 看提示词：手表和试用页发给 LLM 的就是这三份文件
 $('eye').onclick=async()=>{const w=$('words');w.textContent='';$('seen').showModal();w.focus();
-  try{for(const [n,t] of [['rule','每次都带'],['plan','纺织'],['split','拆小']]){const r=await fetch(`watch/assets/${n}.txt`,{cache:'no-cache'});if(!r.ok)throw 0;const x=(await r.text()).trim();w.append(el('h2','',t),x+'\n\n')}}catch{w.textContent='读不到提示词'}};
+  try{for(const [n,t] of [['rule','每次都带'],['plan','纺织'],['split','拆小'],['tune','微调']]){const r=await fetch(`watch/assets/${n}.txt`,{cache:'no-cache'});if(!r.ok)throw 0;const x=(await r.text()).trim();w.append(el('h2','',t),x+'\n\n')}}catch{w.textContent='读不到提示词'}};
 $('seenShut').onclick=()=>$('seen').close();
 for(const d of document.querySelectorAll('dialog')){let out=false;const far=e=>{const r=d.getBoundingClientRect();return e.target==d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};d.onpointerdown=e=>{out=far(e)};d.onclick=e=>{if(out&&far(e))d.close()}} // 点窗口外面就关；从里面拖选文字到外面松手不算
 async function sendMem(x){const c=[...x],g=newId();sent.add(g);const n=Math.max(1,Math.ceil(c.length/600));for(let k=0;k<n;k++)await send({t:'mem',id:newId(),g,k,n,x:c.slice(k*600,k*600+600).join('')})} // 分成每份 600 字，中转站一条消息有上限
