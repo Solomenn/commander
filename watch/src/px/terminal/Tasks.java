@@ -207,7 +207,7 @@ final class Tasks {
                 JSONObject x = old.getJSONObject(j);
                 if (!x.optString("p").equals(p)) { steps.put(x); continue; }
                 if (one == null) { steps.put(one = new JSONObject().put("s", p).put("x", x.optString("px")).put("m", 0)); t.put("i", steps.length() - 1); }
-                one.put("m", one.optInt("m") + x.optInt("m"));
+                one.put("m", x.optInt("pm", one.optInt("m") + x.optInt("m")));
             }
             if (one == null) return;
             t.put("steps", steps);
@@ -226,7 +226,8 @@ final class Tasks {
         for (int k = 0; k < old.length(); k++) {
             if (k != t.optInt("i")) steps.put(old.get(k));
             else for (int j = 0; j < small.length(); j++) steps.put(small.getJSONObject(j)
-                .put("p", now.optString("p", now.optString("s"))).put("px", now.optString("px", now.optString("x"))));
+                .put("p", now.optString("p", now.optString("s"))).put("px", now.optString("px", now.optString("x")))
+                .put("pm", now.optInt("pm", now.optInt("m"))));         // 原来那一步的时间，并回去时用
         }
         t.put("steps", steps);
         st.log("做不动，换成了更小的几步：“" + now.optString("x") + "”（" + t.optString("title") + "）");
@@ -359,8 +360,10 @@ final class Tasks {
 
     /** 发给 iPhone 和 Mac 的任务表：压缩后切成几份，每份加密后不超过中转站一条消息的 4096 字节 */
     static List<String> parts(Store st) throws Exception {
+        JSONArray says = st.says();                           // 有还没收起的指令时，和任务表一起发
+        String x = says.length() == 0 ? all(st).toString() : new JSONObject().put("a", all(st)).put("say", says).toString();
         java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
-        try (java.util.zip.DeflaterOutputStream d = new java.util.zip.DeflaterOutputStream(o)) { d.write(all(st).toString().getBytes(StandardCharsets.UTF_8)); }
+        try (java.util.zip.DeflaterOutputStream d = new java.util.zip.DeflaterOutputStream(o)) { d.write(x.getBytes(StandardCharsets.UTF_8)); }
         String z = android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP);
         List<String> out = new ArrayList<>();
         for (int k = 0; k < z.length(); k += 2700) out.add(z.substring(k, Math.min(z.length(), k + 2700)));

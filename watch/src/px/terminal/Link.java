@@ -20,8 +20,6 @@ import java.util.concurrent.Executors;
 /** 一直连着中转服务，收 iPhone / Mac 发来的消息，再把结果发回去。 */
 public final class Link extends Service {
     static volatile boolean online;
-    static volatile String fail = "";                         // 拆小没成的原因，画面显示一次后清空
-    static volatile boolean splitting;                        // 正在让 LLM 把做不动的一步拆小
     static volatile Runnable changed = () -> { };
 
     private final ExecutorService out = Executors.newSingleThreadExecutor();
@@ -39,9 +37,8 @@ public final class Link extends Service {
 
     static void start(Context c) { act(c, "wake", ""); }
 
-    /** 让服务做一件事。what：wake 确认连接并检查提醒；sync 任务表变了，告诉 iPhone 和 Mac；stuck 把编号是 arg 的一步拆小 */
+    /** 让服务做一件事。what：wake 确认连接并检查提醒；sync 任务表变了，告诉 iPhone 和 Mac */
     static void act(Context c, String what, String arg) {
-        if (what.equals("stuck")) splitting = true;
         c.startForegroundService(new Intent(c, Link.class).putExtra("what", what).putExtra("arg", arg));
     }
 
@@ -69,7 +66,6 @@ public final class Link extends Service {
             SystemClock.elapsedRealtime() + 600000, PendingIntent.getBroadcast(this, 0, new Intent(this, Wake.class), 0));
         String what = i == null || i.getStringExtra("what") == null ? "wake" : i.getStringExtra("what");
         if (what.equals("sync")) sync();
-        if (what.equals("stuck")) stuck(i.getStringExtra("arg"), "");
         int late = Tasks.late(st);
         if (late > 0) sync();
         if (Tasks.nudge(st)) announce();
@@ -121,10 +117,8 @@ public final class Link extends Service {
         st.p.edit().putInt("mrevSent", r).apply();
     }
 
-    /** 把编号是 s 的一步拆小。id 是 iPhone 或 Mac 发来的消息编号；手表上点的没有编号 */
+    /** 把编号是 s 的一步拆小。id 是 iPhone 或 Mac 发来的消息编号 */
     private void stuck(String s, String id) {
-        splitting = true;
-        changed.run();
         cpu.acquire(200000);                                   // LLM 想的时候手表不睡
         llm.execute(() -> {
             try {
@@ -133,11 +127,10 @@ public final class Link extends Service {
                 JSONArray small = Llm.split(st, Tasks.head(st), now.optString("x"));
                 if (dropped.contains(id)) return;
                 Tasks.replace(st, s, small);
-                splitting = false;
                 sync();
-                if (!id.isEmpty()) announce();
-            } catch (Exception e) { if (id.isEmpty()) fail = why(e); state(id, "err", why(e)); }
-            finally { splitting = false; changed.run(); }
+                announce();
+            } catch (Exception e) { state(id, "err", why(e)); }
+            finally { changed.run(); }
         });
     }
 
@@ -201,7 +194,8 @@ public final class Link extends Service {
                     if (m.optInt("rev", -1) != st.p.getInt("rev", 0)) sync();
                     if (m.optInt("mrev", -1) != st.p.getInt("mrev", 0)) sendMem();
                     break;
-                case "say": if (!x.trim().isEmpty()) { st.push(id, x.trim()); state(id, "got", ""); announce(); } break;
+                case "say": if (!x.trim().isEmpty()) { st.push(id, x.trim()); state(id, "got", ""); sync(id); announce(); } break;
+                case "said": st.drop(x); sync(id); break;              // 在 iPhone 或 Mac 上收起了
                 case "drop": dropped.add(x); break;                   // 不拆了：LLM 还在想的话，想出来的也不要
                 case "move":                                           // 网页上拖动排序；最前面换了任务才震动
                     if (Tasks.place(st, x, m.optInt("to"))) { sync(id); announce(); } else sync(id);

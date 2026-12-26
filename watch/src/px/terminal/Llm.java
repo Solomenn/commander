@@ -62,7 +62,7 @@ final class Llm {
     /** effort 是 DeepSeek 的思考程度：low 或 high；空的表示不思考。别家接口不带这两个参数 */
     static String call(SharedPreferences p, String system, String user, String effort) throws Exception {
         String base = p.getString("base", ""), key = p.getString("key", ""), model = p.getString("model", "");
-        if (base.isEmpty() || model.isEmpty()) throw new Exception("尚未填写 LLM 接口。");
+        if (base.isEmpty() || model.isEmpty()) throw new Exception("还没填 LLM 接口。");
         String url = base.replaceAll("/+$", "");
         if (!url.endsWith("/chat/completions")) url += "/chat/completions";
 
