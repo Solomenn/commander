@@ -42,9 +42,12 @@ final class Llm {
         for (int k = 0; k < s.length(); k++) all.append(k + 1).append(". ").append(s.getJSONObject(k).optString("x")).append("（").append(s.getJSONObject(k).optInt("m")).append(" 分钟")
             .append(s.getJSONObject(k).optBoolean("d") ? "，已做完" : k == t.optInt("i") ? "，做到这一步" : "").append("）\n");
         String now = new SimpleDateFormat("M月d日 EEEE HH:mm", Locale.CHINA).format(new Date());
-        return json(st.p, prompt(st, "tune"), "任务：" + t.optString("title") + (t.has("c") ? "，每天 " + Tasks.clock(t.optInt("c")) + " 重来" : t.has("e") ? "，固定" : "")
+        return json(st.p, prompt(st, "tune"), "任务：" + t.optString("title") + (t.has("c") ? "，每天 " + Tasks.clock(t.optInt("c")) + " 重来" : t.has("e") ? "，固定" : "") + words(t)
             + "\n步骤：\n" + all + "\n现在是" + now + "。他说：\n" + what, "", true, "high");
     }
+
+    /** 定这个任务时他写的话；以前的任务没存，就是空的 */
+    private static String words(JSONObject t) { return t.optString("w").isEmpty() ? "" : "\n他原来写的话：\n" + t.optString("w"); }
 
     static JSONArray split(Store st, JSONObject task, String step) throws Exception {
         StringBuilder all = new StringBuilder();
@@ -53,7 +56,7 @@ final class Llm {
         for (int k = Math.max(0, i - 3); k < Math.min(s.length(), i + 4); k++) all.append(k + 1).append(". ")
             .append(s.getJSONObject(k).optString("x")).append(s.getJSONObject(k).optBoolean("d") ? "（已做完）" : "").append('\n');
         String of = s.getJSONObject(i).optString("px");            // 这一步本身就是拆出来的：说明它原来属于哪一步
-        return json(st.p, prompt(st, "split"), "任务：" + task.optString("title") + "，共 " + s.length() + " 步\n前后几步：\n" + all
+        return json(st.p, prompt(st, "split"), "任务：" + task.optString("title") + "，共 " + s.length() + " 步" + words(task) + "\n前后几步：\n" + all
             + (of.isEmpty() ? "" : "这一步是从“" + of + "”里拆出来的，还是太难。\n") + "他做不动的是这一步：" + step,
             "steps", false, "low").getJSONArray("steps");
     }

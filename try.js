@@ -38,7 +38,9 @@ function plan(x){const d=new Date(),w='日一二三四五六'[d.getDay()],asked=
   return json('plan',`任务表里已经有的：\n${W.tasks.map(t=>{const g=prog(t);return `${t.title}，做完 ${g.done}/${g.n}\n`}).concat((W.rest||[]).map(t=>`${t.title}，固定的，上一遍做完了\n`)).join('')||'（空）\n'}\n现在是${d.getMonth()+1}月${d.getDate()}日 星期${w} ${d.toTimeString().slice(0,5)}。他写的话：\n${x}`+(asked?'\n\n你已经问过了，“答：”后面是他的回答。不要再问，按已有的信息拆。':''),'tasks',!asked,'high')}
 /** LLM 写的 time，例如 "7:30"，换成从 0 点起的分钟数；没写或认不出来就是 -1 */
 const minutes=o=>{const c=/^\s*(\d{1,2})[:：](\d{1,2})\s*$/.exec(o.time??'');return c&&c[1]<24&&c[2]<60?c[1]*60+ +c[2]:-1};
-const tune=(t,x)=>{const d=new Date(),w='日一二三四五六'[d.getDay()];return json('tune',`任务：${t.title}${t.c>=0?`，每天 ${clockOf(t.c)} 重来`:t.e?'，固定':''}\n步骤：\n${t.steps.map((s,k)=>`${k+1}. ${s.x}（${s.m} 分钟${s.d?'，已做完':k==t.i?'，做到这一步':''}）\n`).join('')}\n现在是${d.getMonth()+1}月${d.getDate()}日 星期${w} ${d.toTimeString().slice(0,5)}。他说：\n${x}`,'',true,'high')};
+/** 定这个任务时他写的话；以前的任务没存，就是空的 */
+const words=t=>t.w?`\n他原来写的话：\n${t.w}`:'';
+const tune=(t,x)=>{const d=new Date(),w='日一二三四五六'[d.getDay()];return json('tune',`任务：${t.title}${t.c>=0?`，每天 ${clockOf(t.c)} 重来`:t.e?'，固定':''}${words(t)}\n步骤：\n${t.steps.map((s,k)=>`${k+1}. ${s.x}（${s.m} 分钟${s.d?'，已做完':k==t.i?'，做到这一步':''}）\n`).join('')}\n现在是${d.getMonth()+1}月${d.getDate()}日 星期${w} ${d.toTimeString().slice(0,5)}。他说：\n${x}`,'',true,'high')};
 /** 把 LLM 给的改动 o 用到任务 t 上；was 是 LLM 看到的那一份。规则和 Tasks.java 的 tune 一样 */
 function change(t,was,o){if(!t)throw Error('这个任务已经不在了');const before=structuredClone(t),raw=o.steps||[];if(cut(o.title,24))t.title=cut(o.title,24);
   if(raw.length){if(t.steps.map(s=>s.s).join()!=was.steps.map(s=>s.s).join())throw Error('步骤刚刚变过，再说一次');const now=t.steps[t.i].s,used=new Set(),added=new Set(),l=[];
@@ -49,7 +51,7 @@ function change(t,was,o){if(!t)throw Error('这个任务已经不在了');const 
   if(o.time!=null){const c=minutes(o);if(c>=0||t.c>=0)OPS.clock(W,{x:t.id,c})}
   if('keep' in o&&!!o.keep!=!!t.e)OPS.pin(W,{x:t.id,v:!!o.keep})}
 async function split(t){const s=t.steps,i=t.i,l=s.map((o,k)=>`${k+1}. ${o.x}${o.d?'（已做完）':''}\n`).slice(Math.max(0,i-3),i+4).join('');
-  return (await json('split',`任务：${t.title}，共 ${s.length} 步\n前后几步：\n${l}`+(s[i].px?`这一步是从“${s[i].px}”里拆出来的，还是太难。\n`:'')+`他做不动的是这一步：${s[i].x}`,'steps',false,'low')).steps}
+  return (await json('split',`任务：${t.title}，共 ${s.length} 步${words(t)}\n前后几步：\n${l}`+(s[i].px?`这一步是从“${s[i].px}”里拆出来的，还是太难。\n`:'')+`他做不动的是这一步：${s[i].x}`,'steps',false,'low')).steps}
 
 // ---- 收网页发来的消息 ----
 const st=(id,s,x='')=>out({t:'st',id,s,x});
@@ -62,7 +64,7 @@ const on={
     const o=await plan(m.x);if(off.has(m.id))return;if(!o.tasks?.length)return st(m.id,'ask',cut(o.ask,200));
     for(const t of o.tasks.slice(0,5)){const at=minutes(t),R=W.rest||=[],hit=y=>y.title==String(t.same??'').trim(),k=W.tasks.findIndex(hit),z=k<0?R.findIndex(hit):-1,old=W.tasks[k]||R[z],steps=clean(t.steps||[],100);
       if(!steps.length){if(old&&at>=0)OPS.clock(W,{x:old.id,c:at});continue} // 没有步骤：只是给已经有的事定时间
-      const id=newId(),n={id,title:cut(t.title||'未命名',24),who:cut(t.who||'受令者',10),steps,i:0,v:2};
+      const id=newId(),n={id,title:cut(t.title||'未命名',24),who:cut(t.who||'受令者',10),steps,i:0,v:2,w:m.x.replace(/\n粗细：[粗中细]/,'').trim()};
       if(old)for(const f of ['e','c','due'])if(f in old)n[f]=old[f]; // 换掉旧的：原来的固定、固定时间留着
       if(k>=0)W.tasks[k]=n;else if(z>=0&&n.c>=0)R[z]=n;else{if(z>=0)R.splice(z,1);W.tasks.push(n)}
       if(at>=0)OPS.clock(W,{x:id,c:at})}

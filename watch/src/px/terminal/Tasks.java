@@ -383,8 +383,9 @@ final class Tasks {
         return out;
     }
 
-    /** 把 LLM 拆好的任务排到最后 */
-    static synchronized void add(Store st, JSONArray raw) throws Exception {
+    /** 把 LLM 拆好的任务排到最后。say 是他写的话，答过提问的带着问和答：跟着任务一起存，拆小和微调时发给 LLM */
+    static synchronized void add(Store st, JSONArray raw, String say) throws Exception {
+        String words = say.replaceFirst("\n粗细：[粗中细]", "").trim();
         JSONArray a = all(st);
         java.util.Map<String, Integer> times = new java.util.LinkedHashMap<>();
         for (int k = 0; k < raw.length() && k < 5; k++) {
@@ -402,7 +403,7 @@ final class Tasks {
             String id = id();
             if (minutes(o) >= 0) times.put(id, minutes(o));     // 他说了每天几点：放到下面，等到点
             JSONObject t = new JSONObject().put("id", id).put("title", cut(o.optString("title", "未命名"), 24))
-                .put("who", cut(o.optString("who", "受令者"), 10)).put("steps", steps).put("i", 0).put("v", 2);
+                .put("who", cut(o.optString("who", "受令者"), 10)).put("steps", steps).put("i", 0).put("v", 2).put("w", words);
             if (old == null) { a.put(t); continue; }
             for (String f : new String[]{"e", "c", "due"}) if (old.has(f)) t.put(f, old.get(f));       // 换掉旧的：原来的固定、固定时间留着
             if (in >= 0) a.put(in, t);

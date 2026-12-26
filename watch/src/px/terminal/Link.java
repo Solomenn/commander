@@ -62,7 +62,7 @@ public final class Link extends Service {
                 if (dropped.contains(id)) return;
                 JSONArray got = o.optJSONArray("tasks");
                 if (got == null || got.length() == 0) { String ask = o.getString("ask").trim(); state(id, "ask", ask); if (plan(id) != null) plan(id).ask = ask; return; }
-                Tasks.add(st, got);
+                Tasks.add(st, got, x);
                 plans.remove(plan(id));                       // 任务已经在表里了，“正在编织”那一行去掉
                 state(id, "ok", "");
                 sync();
