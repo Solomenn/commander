@@ -342,7 +342,7 @@ final class Screen extends View {
     /** 按现在保存的东西决定显示哪种画面；正在看的做完的那句话不打断。 */
     void refresh() {
         if (!Link.tuned.isEmpty()) { ((Todo) pages[0]).tuned(Link.tuned); Link.tuned = ""; }
-        if (!Link.fail.isEmpty()) { ((Todo) pages[0]).failed(Link.fail); Link.fail = ""; if (asked && page == 0) turn(1, true); asked = false; }
+        if (!Link.fail.isEmpty()) { ((Todo) pages[0]).failed(Link.fail); Link.fail = ""; }
         if (mode == CLEAR) return;
         int was = mode;
         if (mode == TEXT && step != null && unlocked != !locks() && heldAt == 0 && !opening) lock();    // 刚在网页上改了锁屏
@@ -577,7 +577,6 @@ final class Screen extends View {
         }
     }
 
-    private boolean asked;                                    // 刚在终端上按住拆小：没拆成就翻到任务页，原因写在那里
     private long cutAt;                                       // 露出 _CLEAR_ 后，从什么时候开始按住；没按就是 0
 
     /** 按住超过 0.3 秒：不是轻点，_CLEAR_ 变成 _UNRAVEL_ */
@@ -589,7 +588,6 @@ final class Screen extends View {
         if (mode != TEXT || step == null || busy()) return;
         spent = true;                                         // 这根手指接下来松开，不再算点了什么
         lock();
-        asked = true;
         Link.buzz(getContext(), 0, 120);
         Link.act(getContext(), "split", step.optString("s"));
         invalidate();

@@ -1,13 +1,13 @@
 'use strict';
 // 试用模式：在浏览器里做手表做的事，收发的消息和手表一样，只是不经过中转站。提示词和手表读的是同一份（watch/assets）。
-// 对应手表上的 Tasks.java、Store.java（记忆）、Llm.java、Link.java。
+// 对应手表上的 Tasks.java、Llm.java、Link.java。
 {
-const W=mem.get('watch')||{tasks:[],rev:0,paused:false,mem:'',mrev:0,base:'',model:'',key:''};
+const W=mem.get('watch')||{tasks:[],rev:0,paused:false,base:'',model:'',key:''};
 W.set||={vib:2,snd:1,nud:3,lock:1};W.set.fine??=1;fresh(W.tasks);W.fate||={g:0,day:'',step:'',r:0};
+delete W.mem;delete W.mrev;delete W.told;
 const keep=()=>mem.set('watch',W);
 const out=m=>{line=line.then(()=>handle({f:'w',...m})).catch(e=>console.error(e))};
-const sync=ack=>{fateTrack(W,Date.now());W.rev++;keep();out({t:'tasks',rev:W.rev,k:0,n:1,a:structuredClone(W.tasks),rest:structuredClone(W.rest||[]),pause:W.paused,set:W.set,fate:structuredClone(W.fate),ack});if(W.told!=W.mrev)sendM()};
-const sendM=()=>{W.told=W.mrev;keep();out({t:'mem',r:W.mrev,k:0,n:1,x:W.mem})};
+const sync=ack=>{fateTrack(W,Date.now());W.rev++;keep();out({t:'tasks',rev:W.rev,k:0,n:1,a:structuredClone(W.tasks),rest:structuredClone(W.rest||[]),pause:W.paused,set:W.set,fate:structuredClone(W.fate),ack})};
 
 // ---- 任务表 ----
 /** 带范围的一条里，序号该写在哪儿。模型常忘了写 {n}，写成第一份的号码：做完第7题 → 做完第{n}题 */
@@ -18,10 +18,6 @@ function clean(raw,max){const r=[];
     for(let n=many?+o.from:0;n<=(many?+o.to:0)&&r.length<max;n++){const y=cut(x.replaceAll('{n}',n),60);if(y)r.push({s:newId(),x:y,m:Math.max(1,Math.min(90,+o.m||5))})}}
   return r}
 
-// ---- 记忆 ----
-const isLog=l=>/^\[\d\d-\d\d\] /.test(l), setM=x=>{W.mem=x.trim().slice(0,6000);W.mrev++};
-function learn(x){x=cut(x,201);const l=W.mem?W.mem.split('\n'):[];if(!x||x.length>200||x[0]=='['||l.includes(x))return;const k=l.findIndex(isLog);l.splice(k<0?l.length:k,0,x);setM(l.join('\n'))}
-function log(x){const d=new Date(),z=n=>String(n).padStart(2,'0'),l=[...W.mem.split('\n'),`[${z(d.getMonth()+1)}-${z(d.getDate())}] ${x}`];let extra=l.filter(isLog).length-20;setM(l.filter(y=>!isLog(y)||extra--<=0).join('\n'))}
 
 // ---- LLM ----
 /** 拆任务和拆小时让 DeepSeek 能联网；它说这个模型不能联网（400），就不联网再问一次 */
@@ -38,12 +34,11 @@ async function json(name,user,field,ask,effort){const [a,b]=await Promise.all(['
   for(let k=0;;k++){const r=await call(a+b,user,effort);
     try{const o=JSON.parse(r.slice(r.indexOf('{'),r.lastIndexOf('}')+1));if(ask&&String(o.ask??'').trim()||(field?o[field].length:['steps','title','time','keep'].some(f=>f in o)))return o}catch{}
     if(k)throw Error('LLM 答非所问，再试一次或换个模型。')}}
-const memo=()=>`记忆：\n${W.mem||'（空）'}\n\n`;
 function plan(x){const d=new Date(),w='日一二三四五六'[d.getDay()],asked=x.includes('\n问：');
-  return json('plan',`${memo()}任务表里已经有的：\n${W.tasks.map(t=>{const g=prog(t);return `${t.title}，做完 ${g.done}/${g.n}\n`}).concat((W.rest||[]).map(t=>`${t.title}，固定的，上一遍做完了\n`)).join('')||'（空）\n'}\n现在是${d.getMonth()+1}月${d.getDate()}日 星期${w} ${d.toTimeString().slice(0,5)}。他写的话：\n${x}`+(asked?'\n\n你已经问过了，“答：”后面是他的回答。不要再问，按已有的信息拆。':''),'tasks',!asked,'high')}
+  return json('plan',`任务表里已经有的：\n${W.tasks.map(t=>{const g=prog(t);return `${t.title}，做完 ${g.done}/${g.n}\n`}).concat((W.rest||[]).map(t=>`${t.title}，固定的，上一遍做完了\n`)).join('')||'（空）\n'}\n现在是${d.getMonth()+1}月${d.getDate()}日 星期${w} ${d.toTimeString().slice(0,5)}。他写的话：\n${x}`+(asked?'\n\n你已经问过了，“答：”后面是他的回答。不要再问，按已有的信息拆。':''),'tasks',!asked,'high')}
 /** LLM 写的 time，例如 "7:30"，换成从 0 点起的分钟数；没写或认不出来就是 -1 */
 const minutes=o=>{const c=/^\s*(\d{1,2})[:：](\d{1,2})\s*$/.exec(o.time??'');return c&&c[1]<24&&c[2]<60?c[1]*60+ +c[2]:-1};
-const tune=(t,x)=>{const d=new Date(),w='日一二三四五六'[d.getDay()];return json('tune',`${memo()}任务：${t.title}${t.c>=0?`，每天 ${clockOf(t.c)} 重来`:t.e?'，固定':''}\n步骤：\n${t.steps.map((s,k)=>`${k+1}. ${s.x}（${s.m} 分钟${s.d?'，已做完':k==t.i?'，做到这一步':''}）\n`).join('')}\n现在是${d.getMonth()+1}月${d.getDate()}日 星期${w} ${d.toTimeString().slice(0,5)}。他说：\n${x}`,'',true,'high')};
+const tune=(t,x)=>{const d=new Date(),w='日一二三四五六'[d.getDay()];return json('tune',`任务：${t.title}${t.c>=0?`，每天 ${clockOf(t.c)} 重来`:t.e?'，固定':''}\n步骤：\n${t.steps.map((s,k)=>`${k+1}. ${s.x}（${s.m} 分钟${s.d?'，已做完':k==t.i?'，做到这一步':''}）\n`).join('')}\n现在是${d.getMonth()+1}月${d.getDate()}日 星期${w} ${d.toTimeString().slice(0,5)}。他说：\n${x}`,'',true,'high')};
 /** 把 LLM 给的改动 o 用到任务 t 上；was 是 LLM 看到的那一份。规则和 Tasks.java 的 tune 一样 */
 function change(t,was,o){if(!t)throw Error('这个任务已经不在了');const before=structuredClone(t),raw=o.steps||[];if(cut(o.title,24))t.title=cut(o.title,24);
   if(raw.length){if(t.steps.map(s=>s.s).join()!=was.steps.map(s=>s.s).join())throw Error('步骤刚刚变过，再说一次');const now=t.steps[t.i].s,used=new Set(),added=new Set(),l=[];
@@ -54,29 +49,30 @@ function change(t,was,o){if(!t)throw Error('这个任务已经不在了');const 
   if(o.time!=null){const c=minutes(o);if(c>=0||t.c>=0)OPS.clock(W,{x:t.id,c})}
   if('keep' in o&&!!o.keep!=!!t.e)OPS.pin(W,{x:t.id,v:!!o.keep})}
 async function split(t){const s=t.steps,i=t.i,l=s.map((o,k)=>`${k+1}. ${o.x}${o.d?'（已做完）':''}\n`).slice(Math.max(0,i-3),i+4).join('');
-  return (await json('split',`${memo()}任务：${t.title}，共 ${s.length} 步\n前后几步：\n${l}`+(s[i].px?`这一步是从“${s[i].px}”里拆出来的，还是太难。\n`:'')+`他做不动的是这一步：${s[i].x}`,'steps',false,'low')).steps}
+  return (await json('split',`任务：${t.title}，共 ${s.length} 步\n前后几步：\n${l}`+(s[i].px?`这一步是从“${s[i].px}”里拆出来的，还是太难。\n`:'')+`他做不动的是这一步：${s[i].x}`,'steps',false,'low')).steps}
 
 // ---- 收网页发来的消息 ----
 const st=(id,s,x='')=>out({t:'st',id,s,x});
 const off=new Set(); // 点了不拆、不等的消息编号
 const on={
   drop(m){off.add(m.x)},
-  hi(m){if(ring(W,Date.now())|fateLate(W,Date.now()))W.rev++;out({t:'on',id:m.id,m:W.model,r:W.mrev});if(m.rev!=W.rev){W.rev--;sync('')}if(m.mrev!=W.mrev)sendM()},
+  hi(m){if(ring(W,Date.now())|fateLate(W,Date.now()))W.rev++;out({t:'on',id:m.id,m:W.model});if(m.rev!=W.rev){W.rev--;sync('')}},
   async plan(m){st(m.id,'got');try{if(m.to){const find=()=>[...W.tasks,...(W.rest||[])].find(t=>t.id==m.to),t=structuredClone(find());if(!t)throw Error('这个任务已经不在了');
-      const o=await tune(t,m.x);if(off.has(m.id))return;if(String(o.ask??'').trim())return st(m.id,'ask',cut(o.ask,200));change(find(),t,o);(o.remember||[]).slice(0,5).forEach(learn);st(m.id,'ok');return sync('')}
+      const o=await tune(t,m.x);if(off.has(m.id))return;if(String(o.ask??'').trim())return st(m.id,'ask',cut(o.ask,200));change(find(),t,o);st(m.id,'ok');return sync('')}
     const o=await plan(m.x);if(off.has(m.id))return;if(!o.tasks?.length)return st(m.id,'ask',cut(o.ask,200));
-    (o.remember||[]).slice(0,5).forEach(learn);
-    for(const t of o.tasks.slice(0,5)){const at=minutes(t);if(t.same){const hit=y=>y.title==String(t.same).trim();if(at>=0){const h=[...W.tasks,...(W.rest||[])].find(hit);if(h)OPS.clock(W,{x:h.id,c:at});continue}const z=(W.rest||[]).findIndex(hit);if(z>=0)W.tasks.push(...W.rest.splice(z,1));const h=W.tasks.find(hit);if(h)OPS.first(W,{x:h.id});continue}const steps=clean(t.steps,100);if(steps.length){const id=newId();W.tasks.push({id,title:cut(t.title||'未命名',24),who:cut(t.who||'受令者',10),steps,i:0,v:2});if(at>=0)OPS.clock(W,{x:id,c:at})}}
+    for(const t of o.tasks.slice(0,5)){const at=minutes(t),R=W.rest||=[],hit=y=>y.title==String(t.same??'').trim(),k=W.tasks.findIndex(hit),z=k<0?R.findIndex(hit):-1,old=W.tasks[k]||R[z],steps=clean(t.steps||[],100);
+      if(!steps.length){if(old&&at>=0)OPS.clock(W,{x:old.id,c:at});continue} // 没有步骤：只是给已经有的事定时间
+      const id=newId(),n={id,title:cut(t.title||'未命名',24),who:cut(t.who||'受令者',10),steps,i:0,v:2};
+      if(old)for(const f of ['e','c','due'])if(f in old)n[f]=old[f]; // 换掉旧的：原来的固定、固定时间留着
+      if(k>=0)W.tasks[k]=n;else if(z>=0&&n.c>=0)R[z]=n;else{if(z>=0)R.splice(z,1);W.tasks.push(n)}
+      if(at>=0)OPS.clock(W,{x:id,c:at})}
     st(m.id,'ok');sync('')}catch(e){st(m.id,'err',e.message)}},
   async stuck(m){st(m.id,'got');const t=W.tasks[0],now=t&&t.steps[t.i];if(!now||now.s!=m.s)return sync('');
     try{const small=clean(await split(t),5);if(off.has(m.id))return;const k=t.steps.indexOf(now);if(W.tasks[0]!=t||k!=t.i||!small.length)return sync('');
-      t.steps.splice(k,1,...small.map(x=>({...x,p:now.p||now.s,px:now.px||now.x,pm:now.pm||now.m})));log(`做不动，换成了更小的几步：“${now.x}”（${t.title}）`);sync('')}catch(e){st(m.id,'err',e.message)}},
-  mem(m){if(!m.k)W.in=[];W.in[m.k]=m.x;if(W.in.filter(x=>x!=null).length==m.n){setM(W.in.join(''));delete W.in;sendM()}},
+      t.steps.splice(k,1,...small.map(x=>({...x,p:now.p||now.s,px:now.px||now.x,pm:now.pm||now.m})));sync('')}catch(e){st(m.id,'err',e.message)}},
   async cfg(m){W.base=m.base;W.model=m.model;if(m.key)W.key=m.key;keep();try{await call('只回一个字。','好','');st(m.id,'ok',W.model)}catch(e){st(m.id,'err',e.message)}}};
-for(const k of ['done','first','go','del','pause','undo','join','move','set','time','pin','nap','clock','untune'])on[k]=m=>{const t=k=='del'?W.tasks.find(t=>t.id==m.x):W.tasks[0];
-  if(k=='del'&&t&&prog(t).done){const g=prog(t);log(`停下：${t.title}，做完 ${g.done}/${g.n}`)}
-  if(k=='undo'){const l=W.mem.split('\n'),x=W.gone?.task;if(x?.id==m.x&&isLog(l.at(-1))&&l.at(-1).includes(x.title))setM(l.slice(0,-1).join('\n'))}
-  OPS[k](W,m);if(k=='done'&&t&&!W.tasks.includes(t))log(`已执行：${t.title}`);sync(m.id)};
+for(const k of ['done','first','go','del','pause','undo','join','move','set','time','pin','nap','clock','untune'])on[k]=m=>{
+  OPS[k](W,m);sync(m.id)};
 setInterval(()=>{if(ring(W,Date.now())|fateLate(W,Date.now()))sync('')},3000); // 倒计时走完就减加护
 send=async o=>{setTimeout(()=>on[o.t](structuredClone(o)))};
 listen=()=>{since0=0};

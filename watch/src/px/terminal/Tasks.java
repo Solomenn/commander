@@ -182,7 +182,7 @@ final class Tasks {
             hit.sort((x, y) -> Long.compare(x.optLong("due"), y.optLong("due")));
             for (JSONObject t : hit) {
                 t.put("due", next(t.optInt("c"), now));
-                if (now - t.optLong("did") > 4 * 3600000L) again(t);        // 昨天没做完的从头来；刚才已经提前动手的接着做
+                again(t);
                 l.remove(t);
                 l.add(!paused(st) && !l.isEmpty() && now - l.get(0).optLong("did") < 1800000L ? 1 : 0, t);
             }
@@ -320,28 +320,25 @@ final class Tasks {
         java.util.Map<String, Integer> times = new java.util.LinkedHashMap<>();
         for (int k = 0; k < raw.length() && k < 5; k++) {
             JSONObject o = raw.getJSONObject(k);
-            if (o.has("same") && minutes(o) >= 0) {           // 任务表里已经有的事，他说了每天几点：只定时间
-                for (JSONArray l : new JSONArray[]{a, rest(st)}) for (int j = 0; j < l.length(); j++) if (l.getJSONObject(j).optString("title").equals(o.optString("same").trim())) times.put(l.getJSONObject(j).optString("id"), minutes(o));
+            JSONArray steps = o.has("steps") ? clean(o.getJSONArray("steps"), 100) : new JSONArray(), r = rest(st);
+            JSONObject old = null;                            // 任务表里已经有的同一件事
+            int in = -1, wait = -1;                           // 它在 a 里排第几；不在 a 里时，在 rest 里排第几
+            String same = o.optString("same").trim();
+            for (int j = 0; !same.isEmpty() && old == null && j < a.length(); j++) if (a.getJSONObject(j).optString("title").equals(same)) { old = a.getJSONObject(j); in = j; }
+            for (int j = 0; !same.isEmpty() && old == null && j < r.length(); j++) if (r.getJSONObject(j).optString("title").equals(same)) { old = r.getJSONObject(j); wait = j; }
+            if (steps.length() == 0) {                        // 没有步骤：只是给已经有的事定时间
+                if (old != null && minutes(o) >= 0) times.put(old.optString("id"), minutes(o));
                 continue;
             }
-            if (o.has("same")) {                              // 任务表里已经有的事：不重复建，提到最前面
-                JSONArray r = rest(st);                       // 做完的固定任务，又说要做：放回来
-                for (int j = 0; j < r.length(); j++) if (r.getJSONObject(j).optString("title").equals(o.optString("same").trim())) { a.put(r.remove(j)); rest(st, r); break; }
-                for (int j = 0; j < a.length(); j++) if (a.getJSONObject(j).optString("title").equals(o.optString("same").trim())) {
-                    JSONObject hit = (JSONObject) a.remove(j);
-                    JSONArray b = new JSONArray().put(hit);
-                    for (int n = 0; n < a.length(); n++) b.put(a.get(n));
-                    a = b;
-                    break;
-                }
-                continue;
-            }
-            JSONArray steps = clean(o.getJSONArray("steps"), 100);
-            if (steps.length() == 0) continue;
             String id = id();
             if (minutes(o) >= 0) times.put(id, minutes(o));     // 他说了每天几点：放到下面，等到点
-            a.put(new JSONObject().put("id", id).put("title", cut(o.optString("title", "未命名"), 24))
-                .put("who", cut(o.optString("who", "受令者"), 10)).put("steps", steps).put("i", 0).put("v", 2));
+            JSONObject t = new JSONObject().put("id", id).put("title", cut(o.optString("title", "未命名"), 24))
+                .put("who", cut(o.optString("who", "受令者"), 10)).put("steps", steps).put("i", 0).put("v", 2);
+            if (old == null) { a.put(t); continue; }
+            for (String f : new String[]{"e", "c", "due"}) if (old.has(f)) t.put(f, old.get(f));       // 换掉旧的：原来的固定、固定时间留着
+            if (in >= 0) a.put(in, t);
+            else if (t.has("c")) rest(st, r.put(wait, t));    // 还在等着到点的，接着等
+            else { r.remove(wait); rest(st, r); a.put(t); }
         }
         save(st, a);
         for (java.util.Map.Entry<String, Integer> e : times.entrySet()) clock(st, e.getKey(), e.getValue());
@@ -360,7 +357,7 @@ final class Tasks {
             grace(st, 1);
             int next = next(t);
             if (next >= 0) t.put("i", next);
-            else { a.remove(0); gone(st, was, 0); st.p.edit().putBoolean("goneDone", true).apply(); st.push("", "致... “" + t.optString("title") + "”已执行。此乃指令之意。"); st.log("已执行：" + t.optString("title")); if (t.has("e") || t.has("c")) rest(st, rest(st).put(again(t)));
+            else { a.remove(0); gone(st, was, 0); st.p.edit().putBoolean("goneDone", true).apply(); st.push("", "致... “" + t.optString("title") + "”已执行。此乃指令之意。"); if (t.has("e") || t.has("c")) rest(st, rest(st).put(again(t)));
                 if (t.has("c") && t.optLong("due") - System.currentTimeMillis() < 6 * 3600000L) { JSONArray r = rest(st); JSONObject z = r.getJSONObject(r.length() - 1); rest(st, r.put(r.length() - 1, z.put("due", next(z.optInt("c"), z.optLong("due"))))); } }   // 提前做完了，今天这个点就不再来
             save(st, a);
             return true;
@@ -394,7 +391,7 @@ final class Tasks {
         for (int k = 0; k <= a.length(); k++) { if (k == at) b.put(t); if (k < a.length()) b.put(a.get(k)); }
         if (st.p.getBoolean("goneDone", false)) grace(st, -1);
         st.p.edit().remove("gone").apply();
-        st.unlog(t.optString("title"));
+        st.unsay();
         save(st, b);
     }
 
@@ -432,7 +429,6 @@ final class Tasks {
                 .put("pm", now.optInt("pm", now.optInt("m"))));         // 原来那一步的时间，并回去时用
         }
         t.put("steps", steps);
-        st.log("做不动，换成了更小的几步：“" + now.optString("x") + "”（" + t.optString("title") + "）");
         save(st, a);
     }
 
@@ -444,8 +440,6 @@ final class Tasks {
             JSONObject t = a.optJSONObject(k);
             if (!t.optString("id").equals(id)) continue;
             gone(st, t.toString(), k);
-            int[] g = marks(t);
-            if (count(g) > 0) st.log("停下：" + t.optString("title") + "，做完 " + count(g) + "/" + g.length);
         }
         JSONArray r = rest(st);
         JSONObject z = take(r, id);

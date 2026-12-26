@@ -32,8 +32,6 @@ public final class Link extends Service {
     private PowerManager.WakeLock cpu;
     private final java.util.Set<String> dropped = java.util.concurrent.ConcurrentHashMap.newKeySet();   // iPhone 或 Mac 上点了不拆、不等的消息编号
     private final Beep beep = new Beep();
-    private String memId = "";                                // 正在收哪一次改好的记忆
-    private final java.util.TreeMap<Integer, String> memIn = new java.util.TreeMap<>();   // 已经收到的几份，按先后排
 
     static volatile String splitting = "", splitId = "", fail = "", tuned = "";   // 正在拆小的那一步的编号，没在拆就是空的；这次拆小的编号；没拆成的原因，任务页显示一次；手表上刚说完、改好了的任务编号，任务页据此给出撤回
 
@@ -51,8 +49,6 @@ public final class Link extends Service {
                     String ask = o.optString("ask").trim();
                     if (!ask.isEmpty()) { state(id, "ask", ask); if (plan(id) != null) plan(id).ask = ask; return; }
                     Tasks.tune(st, t, o);
-                    JSONArray keep = o.optJSONArray("remember");
-                    for (int k = 0; keep != null && k < keep.length() && k < 5; k++) st.learn(keep.optString(k));
                     plans.remove(plan(id));
                     if (id.startsWith("w")) tuned = to;
                     state(id, "ok", "");
@@ -66,8 +62,6 @@ public final class Link extends Service {
                 if (dropped.contains(id)) return;
                 JSONArray got = o.optJSONArray("tasks");
                 if (got == null || got.length() == 0) { String ask = o.getString("ask").trim(); state(id, "ask", ask); if (plan(id) != null) plan(id).ask = ask; return; }
-                JSONArray keep = o.optJSONArray("remember");
-                for (int k = 0; keep != null && k < keep.length() && k < 5; k++) st.learn(keep.optString(k));
                 Tasks.add(st, got);
                 plans.remove(plan(id));                       // 任务已经在表里了，“正在编织”那一行去掉
                 state(id, "ok", "");
@@ -187,26 +181,8 @@ public final class Link extends Service {
             for (int k = 0; k < ps.size(); k++) send(new JSONObject().put("t", "tasks").put("rev", st.p.getInt("rev", 0))
                 .put("k", k).put("n", ps.size()).put("z", ps.get(k)).put("pause", Tasks.paused(st)).put("ack", ack).put("set", st.sets()).put("fate", Tasks.fate(st)));
         } catch (Exception ignored) { }
-        if (st.p.getInt("mrev", 0) != st.p.getInt("mrevSent", 0)) sendMem();
         alarm();
         changed.run();
-    }
-
-    /** 记忆变了：发给 iPhone 和 Mac。每份 700 个字，加密后不超过中转站一条消息的上限 */
-    private void sendMem() {
-        String x = st.mem();
-        int r = st.p.getInt("mrev", 0);
-        java.util.List<String> ps = new ArrayList<>();
-        for (int a = 0, b; a < x.length(); a = b) {
-            b = Math.min(x.length(), a + 700);
-            if (b < x.length() && Character.isHighSurrogate(x.charAt(b - 1))) b--;    // 表情符号占两个 char，不从中间切开
-            ps.add(x.substring(a, b));
-        }
-        if (ps.isEmpty()) ps.add("");
-        try {
-            for (int k = 0; k < ps.size(); k++) send(new JSONObject().put("t", "mem").put("r", r).put("k", k).put("n", ps.size()).put("x", ps.get(k)));
-        } catch (Exception ignored) { }
-        st.p.edit().putInt("mrevSent", r).apply();
     }
 
     /** 把编号是 s 的一步拆小。id 是 iPhone 或 Mac 发来的消息编号 */
@@ -284,10 +260,9 @@ public final class Link extends Service {
             if (!st.p.getBoolean("paired", false)) { st.p.edit().putBoolean("paired", true).apply(); changed.run(); }
             switch (m.optString("t")) {
                 case "hi":
-                    send(new JSONObject().put("t", "on").put("id", id).put("m", st.p.getString("model", "")).put("r", st.p.getInt("mrev", 0)));
+                    send(new JSONObject().put("t", "on").put("id", id).put("m", st.p.getString("model", "")));
                     Tasks.late(st);
                     if (m.optInt("rev", -1) != st.p.getInt("rev", 0)) sync();
-                    if (m.optInt("mrev", -1) != st.p.getInt("mrev", 0)) sendMem();
                     break;
                 case "drop": dropped.add(x); if (plan(x) != null) { plans.remove(plan(x)); planTurn++; changed.run(); } if (x.equals(splitId)) { splitting = ""; changed.run(); } break;                   // 不拆了：LLM 还在想的话，想出来的也不要
                 case "move":                                           // 网页上拖动排序；最前面换了任务才震动
@@ -313,11 +288,6 @@ public final class Link extends Service {
                 case "clock": Tasks.clock(st, x, m.optInt("c", -1)); sync(id); break;
                 case "pin": Tasks.pin(st, x, m.optBoolean("v")); sync(id); break;
                 case "nap": Tasks.nap(st, x); sync(id); break;
-                case "mem":                                            // 改好的记忆，分成 n 份，收齐了才换
-                    if (!m.optString("g").equals(memId)) { memId = m.optString("g"); memIn.clear(); }
-                    memIn.put(m.optInt("k"), x);
-                    if (memIn.size() == m.optInt("n")) { st.setMem(String.join("", memIn.values())); memIn.clear(); sendMem(); }
-                    break;
                 case "set":                                            // 改了震动或声音就当场试一下
                     Tasks.set(st, m.optString("k"), m.optInt("v"));
                     sync(id);

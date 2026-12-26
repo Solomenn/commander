@@ -11,7 +11,7 @@ import java.util.ArrayList;
  * 左滑出来的任务页，和网页上的任务列表一样：最上面的是正在做的任务。
  *   拖动   按着左边的横条，或在任务上按住一会儿，上下拖
  *   点任务 展开全部步骤，再点收起
- *   点一步 改做这一步，回到终端；点现在这一步，让 LLM 拆小；拆小时再点一下，不拆了
+ *   点一步 改做这一步，回到终端；点现在这一步没有反应
  *   固定   点亮后做完不消失，变暗留在最下面；点右边的“重来”，回到最前面从第一步再做
  *   固定时间   和固定二选一：点了用滚轮选几点，每天到点自己回到最前面；没到点时在最下面，右边是几点，点它就改
  *   微调   跟 LLM 说怎么改这个任务，它当场改；它回的话也在这个任务下面，点了接着说
@@ -210,10 +210,7 @@ final class Todo extends Page {
             if (r.kind == GROUP) { Tasks.join(st, id, s.optString("p")); v.changed(false); scroll(0); return; }
             String step = s.optString("s");
             if (r.task >= live) { again(id, step); return; }
-            if (r.task == 0 && now != null && now.optString("s").equals(step)) {                    // 现在这一步
-                Link.act(v.getContext(), Link.splitting.equals(step) ? "unsplit" : "split", step);
-                return;
-            }
+            if (r.task == 0 && now != null && now.optString("s").equals(step)) return;             // 点现在这一步：没有反应
             JSONObject head = Tasks.head(st), was = head.getJSONArray("steps").getJSONObject(head.optInt("i"));
             boolean paused = Tasks.paused(st), again = s.optBoolean("d");
             Tasks.go(st, id, step);
