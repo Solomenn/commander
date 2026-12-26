@@ -11,7 +11,7 @@ import java.util.ArrayList;
  * 左滑出来的任务页，和网页上的任务列表一样：最上面的是正在做的任务。
  *   拖动   按着左边的横条，或在任务上按住一会儿，上下拖
  *   点任务 展开全部步骤，再点收起
- *   点一步 改做这一步，回到终端；点现在这一步没有反应
+ *   点一步 改做这一步，回到终端；做过的一步、现在这一步，点了没有反应。按住做过的一步，拖到现在这一步上：撤销，从它做起
  *   固定   点亮后做完不消失，变暗留在最下面；点右边的“重来”，回到最前面从第一步再做
  *   固定时间   和固定二选一：点了用滚轮选几点，每天到点自己回到最前面；没到点时在最下面，右边是几点，点它就改
  *   微调   跟 LLM 说怎么改这个任务，它当场改；它回的话也在这个任务下面，点了接着说
@@ -44,6 +44,8 @@ final class Todo extends Page {
     private Job undo;
     private long undoAt;
     private int from = -1, to;                                // 正在拖第几个任务、松手会排到第几个；-1 = 没在拖
+    private String pull = "";                                 // 正在拖的是做过的哪一步；空的 = 没在拖
+    private boolean over;                                     // 已经拖到现在这一步上了：松手就撤销
     private float dragY, hold;                                // 拖着的那一行的上边；手指离这个上边多远
 
     Todo(Screen v, Store st, Typeface pixel) { super(v, st, pixel); }
@@ -207,20 +209,33 @@ final class Todo extends Page {
                 return;
             }
             JSONObject s = t.getJSONArray("steps").getJSONObject(r.step), now = Tasks.step(st);
+            if (r.kind == GROUP && any(t, s.optString("p"))) return;                                // 拆出来的小步已经做过：点了只是看
             if (r.kind == GROUP) { Tasks.join(st, id, s.optString("p")); v.changed(false); scroll(0); return; }
             String step = s.optString("s");
-            if (r.task >= live) { again(id, step); return; }
-            if (r.task == 0 && now != null && now.optString("s").equals(step)) return;             // 点现在这一步：没有反应
-            JSONObject head = Tasks.head(st), was = head.getJSONArray("steps").getJSONObject(head.optInt("i"));
-            boolean paused = Tasks.paused(st), again = s.optBoolean("d");
-            Tasks.go(st, id, step);
-            later(() -> {
-                if (again) Tasks.done(st, step);              // 点的是做过的一步：重新算做完，加护也还回来
-                Tasks.go(st, head.optString("id"), was.optString("s"));
-                if (paused) Tasks.pause(st, true);
-            });
-            v.changed(true);
+            if (r.task >= live) { if (t.has("c")) again(id, step); return; }                       // 做完的固定任务：点了只是看，要重来点“重来”
+            if (s.optBoolean("d") || r.task == 0 && now != null && now.optString("s").equals(step)) return;      // 做过的一步、现在这一步：点了没有反应
+            go(id, step, false);
         } catch (Exception ignored) { }
+    }
+
+    /** 原来那一步拆出来的几小步里，有没有做过的 */
+    private static boolean any(JSONObject t, String p) {
+        JSONArray l = t.optJSONArray("steps");
+        for (int k = 0; k < l.length(); k++) if (l.optJSONObject(k).optString("p").equals(p) && l.optJSONObject(k).optBoolean("d")) return true;
+        return false;
+    }
+
+    /** 改做 step 这一步；again 是它本来做过，现在撤销。上面出现撤回 */
+    private void go(String id, String step, boolean again) throws Exception {
+        JSONObject head = Tasks.head(st), was = head.getJSONArray("steps").getJSONObject(head.optInt("i"));
+        boolean paused = Tasks.paused(st);
+        Tasks.go(st, id, step);
+        later(() -> {
+            if (again) Tasks.done(st, step);                  // 重新算做完，加护也还回来
+            Tasks.go(st, head.optString("id"), was.optString("s"));
+            if (paused) Tasks.pause(st, true);
+        });
+        v.changed(!again);                                    // 撤销以后留在任务页
     }
 
     /** 固定时间和它下面的几点从这里写起 */
@@ -248,9 +263,30 @@ final class Todo extends Page {
 
     // ---- 拖动排序 ----
     @Override boolean onGrip() { return grip; }
-    @Override boolean dragging() { return from >= 0; }
+    @Override boolean dragging() { return from >= 0 || !pull.isEmpty(); }
+
+    /** 任务 k 里，步骤 s 那一行；s 是空的就找现在这一步 */
+    private Row step(int k, String s) {
+        for (Row r : rows) if (r.kind == STEP && r.task == k) {
+            JSONObject t = all.optJSONObject(k);
+            if (s.isEmpty() ? r.step == t.optInt("i") : t.optJSONArray("steps").optJSONObject(r.step).optString("s").equals(s)) return r;
+        }
+        return null;
+    }
+    private Row pulled() { for (int k = 0; k < live && !pull.isEmpty(); k++) { Row r = step(k, pull); if (r != null) return r; } return null; }
 
     @Override boolean grab(float y) {
+        if (down != null && down.kind == STEP && down.task < live) {      // 做过的一步：拖到现在这一步上，就撤销
+            JSONObject t = all.optJSONObject(down.task), s = t.optJSONArray("steps").optJSONObject(down.step);
+            if (!s.optBoolean("d") || down.step == t.optInt("i")) return false;
+            pull = s.optString("s");
+            over = false;
+            hold = down.h / 2;
+            dragY = y - hold;
+            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            v.invalidate();
+            return true;
+        }
         if (down == null || down.kind != TASK || down.task >= live || live < 2) return false;
         from = to = down.task;
         build();                                              // 拖的时候展开的步骤先收起
@@ -271,6 +307,14 @@ final class Todo extends Page {
         if (y < edge) scroll = Math.max(0, scroll - 8 * unit());
         if (y > v.getHeight() - edge) scroll = Math.max(0, Math.min(Math.max(0, top() + total() - v.getHeight() * .83f), scroll + 8 * unit()));
         float mid = dragY + hold + scroll - top();
+        if (!pull.isEmpty()) {
+            Row r = pulled(), now = r == null ? null : step(r.task, "");
+            boolean on = now != null && (now.y > r.y ? mid >= now.y : mid <= now.y + now.h);
+            if (on != over) v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            over = on;
+            v.invalidate();
+            return;
+        }
         int n = 0;
         for (Row r : rows) if (r.kind == TASK && r.task < live && r.task != from && mid > r.y + r.h / 2) n++;
         if (n != to) v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -279,6 +323,16 @@ final class Todo extends Page {
     }
 
     @Override void drop(boolean ok) {
+        if (!pull.isEmpty()) {
+            Row r = pulled();
+            String s = pull;
+            pull = "";
+            down = null;
+            if (ok && over && r != null) try { go(all.optJSONObject(r.task).optString("id"), s, true); } catch (Exception ignored) { }
+            over = false;
+            v.invalidate();
+            return;
+        }
         int a = from, b = to;
         from = -1;
         down = null;
@@ -290,11 +344,11 @@ final class Todo extends Page {
     @Override void draw(Canvas c) {
         build();
         float w = v.getWidth(), off = top() - scroll;
-        Row held = from >= 0 ? task(from) : null;
+        Row held = from >= 0 ? task(from) : pulled();
         for (Row r : rows) {
             if (r == held) continue;
             float y = r.y + off;
-            if (held != null && r.kind == TASK) {             // 给拖着的那一行让出位置
+            if (from >= 0 && r.kind == TASK) {             // 给拖着的那一行让出位置
                 if (r.task > from && r.task <= to) y -= held.h;
                 if (r.task < from && r.task >= to) y += held.h;
             }
@@ -341,7 +395,7 @@ final class Todo extends Page {
         }
         if (r.kind == KILL) { cross(c, right() - 14 * u, y + 34 * u, on ? INK : MUTE); return; }
         JSONObject t = all.optJSONObject(r.task), s = t.optJSONArray("steps").optJSONObject(r.step);
-        boolean now = r.kind == STEP && r.task < live && r.step == t.optInt("i"), done = r.kind == STEP && !now && (r.task >= live && !t.has("c") || s.optBoolean("d"));
+        boolean now = r.kind == STEP && r.task < live && r.step == t.optInt("i"), done = r.kind == STEP && !now && !(over && s.optString("s").equals(pull)) && (r.task >= live && !t.has("c") || s.optBoolean("d"));
         boolean busy = now && r.task == 0 && Link.splitting.equals(s.optString("s"));
         int color = r.kind == GROUP ? 0xFFDCE5EE : now ? CYAN : done ? 0xFF6A788A : MUTE;
         for (int k = 0; k < r.lines.size(); k++) {

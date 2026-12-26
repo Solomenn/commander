@@ -103,7 +103,7 @@ header{display:flex;align-items:center;min-height:44px;margin:0 6px 0 0}
 #list ol{position:relative;list-style:none;padding:10px 0 4px;max-height:44vh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--hair) #0000}
 #list ol button{display:block;width:100%;min-height:40px;padding:4px 0 4px 22px;text-align:left;color:var(--mute)}#list ol button:hover{color:var(--lit)}#list ol .s button{padding-left:44px}
 #list ol .cut span{background:linear-gradient(currentColor,currentColor) 0 50%/0 2px no-repeat;animation:cut .5s steps(12) .1s both}@keyframes cut{to{background-size:100% 2px;color:#6A788A;text-shadow:none}}
-#list ol .d button{color:#6A788A;text-decoration:line-through}#list ol .n button{color:var(--cyan);text-shadow:var(--glow)}
+#list ol .d button{color:#6A788A;text-decoration:line-through;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#list ol .pull{position:relative;z-index:1;background:#0D131B}#list ol .pull button{cursor:grabbing}#list ol .back button{color:var(--lit);text-decoration:none}#list ol .n button{color:var(--cyan);text-shadow:var(--glow)}
 #list .o{display:flex;justify-content:flex-end;margin-right:-10px}
 
 /* ---- 窗口 ---- */
@@ -310,6 +310,17 @@ function grab(li,id,from){const b=icon('grab','拖动排序');b.classList.add('g
   b.onpointermove=e=>{if(dragging){y=e.clientY;place()}};b.onpointerup=()=>end(true);b.onpointercancel=()=>end(false);
   b.onkeydown=e=>{const k=e.key=='ArrowUp'?from-1:e.key=='ArrowDown'?from+1:-1;if(k<0||k>=tasks.length)return;e.preventDefault();op({t:'move',x:id,to:k});$('list').querySelectorAll('.grab')[k]?.focus()};
   return b}
+/** 撤销做过的一步：把它拖到现在这一步上再松手。手机先按住一会儿，鼠标直接拖 */
+function pull(li,q,t,x){let on=0,hit=false,y0=0,y=0,s0=0,hold=0,timer=0,ol,now;
+  const place=()=>{const dy=y-y0+ol.scrollTop-s0;li.style.transform=`translateY(${dy}px)`;const a=li.offsetTop+li.offsetHeight/2+dy;hit=now.offsetTop>li.offsetTop?a>=now.offsetTop:a<=now.offsetTop+now.offsetHeight;li.classList.toggle('back',hit)},
+    start=()=>{ol=li.parentNode;now=ol&&ol.querySelector('.n');if(!now||frozen)return;on=1;dragging=true;s0=ol.scrollTop;li.classList.add('pull');place();
+      timer=setInterval(()=>{const b=ol.getBoundingClientRect(),d=y<b.top+24?-6:y>b.bottom-24?6:0;if(d){const s=ol.scrollTop;ol.scrollTop=Math.min(s+d,Math.max(s,now.offsetTop+now.offsetHeight-ol.clientHeight+8));place()}},16)},
+    end=ok=>{clearTimeout(hold);if(!on)return;on=0;dragging=false;clearInterval(timer);li.style.transform='';li.classList.remove('pull','back');if(!ok||!hit)return draw();
+      const a=tasks[0],c=a.steps[a.i],off=paused?[{t:'pause',v:true}]:[];op({t:'go',x:t.id,s:x.s});undo({t:'done',s:x.s},{t:'go',x:a.id,s:c.s},...off)};
+  q.onpointerdown=e=>{if(e.button)return;y=y0=e.clientY;q.setPointerCapture(e.pointerId);if(e.pointerType!='mouse')hold=setTimeout(start,350)};
+  q.onpointermove=e=>{if(!e.buttons)return;y=e.clientY;if(on)place();else if(Math.abs(y-y0)>6)e.pointerType=='mouse'?start():clearTimeout(hold)};
+  q.onpointerup=()=>end(true);q.onpointercancel=()=>end(false);q.oncontextmenu=e=>e.preventDefault();
+  q.addEventListener('touchmove',e=>{if(on)e.preventDefault()},{passive:false})} // 拖的时候列表不跟着滚
 // ---- 任务列表的动画：换位置时滑过去，新任务从左往右织出来，进度往前织 ----
 const born=new Map(), wove=new Map(); let opened=0;
 /** 列表每次都重画，所以动画按开始的时刻接着放，不从头来 */
@@ -342,9 +353,9 @@ function draw(){if(frozen&&Date.now()>=clearing)frozen=null;const tasks=frozen?.
   if(!dragging)hold($('list'),()=>$('list').replaceChildren(...[...tasks,...rest.filter(t=>!tasks.some(y=>y.id==t.id))].map((t,n)=>{const over=n>=tasks.length,li=el('li',over?'over':''),h=el('button','t'),g=over?{...prog(t),at:prog(t).n,done:t.c>=0?0:prog(t).n}:prog(t);li.dataset.id=t.id;const redo=s=>{op({t:'go',x:t.id,s});undo({t:'nap',x:t.id})};h.append(el('span','',t.title));if(!over)h.append(el('span','num',`${g.at}/${g.n}`));h.ariaExpanded=openId==t.id;
     h.onclick=()=>{openId=openId==t.id?'':t.id;opened=performance.now();draw()};const w=el('div','w');if(tasks.length>1&&!over)w.append(grab(li,t.id,n));w.append(h);if(over){const b=el('button','redo',t.c>=0?clockOf(t.c):'重来');b.onclick=()=>{if(!(t.c>=0))return redo(t.steps[0].s);openId=t.id;opened=performance.now();setClock(t)};w.append(b)}li.append(w,ribbon(t,g));
     if(openId==t.id){const ol=el('ol');ol.dataset.id=t.id+t.i;let g='';
-      t.steps.forEach((x,k)=>{if(x.p&&x.p!=g){const r=el('li','g'),q=el('button','',x.px);q.onclick=()=>op({t:'join',x:t.id,s:x.p});r.append(q);ol.append(r)} // 点原来那一步：不要拆出来的几小步了，并回去
+      t.steps.forEach((x,k)=>{if(x.p&&x.p!=g){const r=el('li','g'),q=el('button','',x.px);q.onclick=()=>{if(over||t.steps.some(y=>y.p==x.p&&y.d))return;op({t:'join',x:t.id,s:x.p})};r.append(q);ol.append(r)} // 点原来那一步：不要拆出来的几小步了，并回去
         g=x.p||'';
-        const r=el('li',(over?t.c>=0?'':'d':x.s==frozen?.s?'n cut':k==t.i?'n':x.d?'d':'')+(x.p?' s':'')),q=el('button');q.append(el('span','',x.x));const here=!over&&!n&&k==t.i&&!paused;q.onclick=()=>{if(frozen)return;if(here)return;if(over)return redo(x.s);const a=tasks[0],c=a.steps[a.i],back={t:'go',x:a.id,s:c.s},off=paused?[{t:'pause',v:true}]:[];op({t:'go',x:t.id,s:x.s});x.s==c.s?undo():undo(...(x.d?[{t:'done',s:x.s}]:[]),back,...off)};r.append(q);ol.append(r)}); // 点哪一步就改做哪一步；点做过的就退回去；点现在这一步没有反应
+        const r=el('li',(over?t.c>=0?'':'d':x.s==frozen?.s?'n cut':k==t.i?'n':x.d?'d':'')+(x.p?' s':'')),q=el('button');q.append(el('span','',x.x));const here=!over&&!n&&k==t.i&&!paused;q.onclick=()=>{if(frozen)return;if(here)return;if(over){if(t.c>=0)redo(x.s);return}if(x.d)return;const a=tasks[0],c=a.steps[a.i],back={t:'go',x:a.id,s:c.s},off=paused?[{t:'pause',v:true}]:[];op({t:'go',x:t.id,s:x.s});x.s==c.s?undo():undo(back,...off)};if(x.d&&!over&&k!=t.i)pull(r,q,t,x);r.append(q);ol.append(r)}); // 点哪一步就改做哪一步；点做过的、点现在这一步都没有反应；要撤销做过的一步，把它拖到现在这一步上
       const o=el('div','o');
       o.append(icon('del','废止',()=>{op({t:'del',x:t.id});undo({t:'undo',x:t.id,gone:{task:t,at:over?-1:n}})}));
       const e=el('button','pin','固定'),c=el('button','pin','固定时间'),on=t.c>=0;e.ariaPressed=!!t.e;const back=()=>on&&undo({t:'clock',x:t.id,c:t.c});e.onclick=()=>{back();op({t:'pin',x:t.id,v:!t.e})};c.ariaPressed=on;c.onclick=()=>{if(timing==t.id)return;if(!on)return setClock(t);back();op({t:'clock',x:t.id,c:-1})};
