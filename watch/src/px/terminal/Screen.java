@@ -236,8 +236,8 @@ final class Screen extends View {
         boolean still = mode == TEXT && t0 != 0 && SystemClock.uptimeMillis() - t0 >= BODY1;   // 破译完了
         if (a == MotionEvent.ACTION_DOWN) {
             g.setIsLongpressEnabled(mode == IDLE);
-            pressed = still && unlocked ? key(e) : 0;
-            if (still && !unlocked) {
+            pressed = still && (unlocked || busy()) ? key(e) : 0;      // 正在拆时不用解锁，_CANCEL_ 直接点得到
+            if (still && !unlocked && !busy()) {
                 heldAt = SystemClock.uptimeMillis();
                 postDelayed(unlock, HOLD);
                 invalidate();
@@ -260,7 +260,7 @@ final class Screen extends View {
             pressed = 0;
         } else if (a == MotionEvent.ACTION_UP && pressed != 0) {
             uncut();
-            int k = unlocked && key(e) == pressed ? pressed : 0;
+            int k = (unlocked || busy()) && key(e) == pressed ? pressed : 0;
             pressed = 0;
             if (k == 1) { done(); return true; }
             if (k == 3) { lock(); Link.act(getContext(), "unsplit", step.optString("s")); return true; }
@@ -752,7 +752,7 @@ final class Screen extends View {
             if (g[k] == 2) p.setShadowLayer(w * .022f, 0, 0, GLOW); else p.clearShadowLayer();
             c.drawRect(x, y, x + q, y + q, p);
         }
-        if (!unlocked || mode == CLEAR) return;
+        if (!unlocked && !busy() || mode == CLEAR) return;
         button(c, busy() ? "_CANCEL_" : turning() ? unravel() : "_CLEAR_", w / 2, INK);
     }
 

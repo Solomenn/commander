@@ -13,7 +13,7 @@ import java.util.ArrayList;
  *   点任务 展开全部步骤，再点收起
  *   点一步 改做这一步，回到终端；点现在这一步，让 LLM 拆小；拆小时再点一下，不拆了
  *   固定   点亮后做完不消失，变暗留在最下面；点右边的“重来”，回到最前面从第一步再做
- *   固定时间   和固定二选一：点了写几点，每天到点自己回到最前面；没到点时在最下面，右边是几点，点它就改
+ *   固定时间   和固定二选一：点了用滚轮选几点，每天到点自己回到最前面；没到点时在最下面，右边是几点，点它就改
  *   微调   跟 LLM 说怎么改这个任务，它当场改；它回的话也在这个任务下面，点了接着说
  *   ×      废止这个任务
  *   纺织   写一件事，LLM 拆成步骤；它的提问，点一下就能答；没拆成的，点一下再纺织一次；点右边的 ×，不要这件事了
@@ -185,9 +185,11 @@ final class Todo extends Page {
             if (r.kind == TASK && r.task >= live && x > right() - wide("重来", 36) - 20 * unit()) { if (t.has("c")) ask(id, t); else again(id, t.getJSONArray("steps").getJSONObject(0).optString("s")); return; }
             if (r.kind == TASK) { open = open.equals(id) ? "" : id; made = ""; scroll(0); return; }
             if (r.kind == PIN) {
+                int was = t.optInt("c", -1);                   // 原来定的几点：点错了能撤回
                 if (x < second() - 14 * unit()) Tasks.pin(st, id, !t.has("e"));                    // 点亮后做完不消失
                 else if (t.has("c")) Tasks.clock(st, id, -1);
                 else { ask(id, t); return; }
+                if (was >= 0) later(() -> Tasks.clock(st, id, was));
                 v.changed(false);
                 return;
             }
@@ -228,7 +230,7 @@ final class Todo extends Page {
     private float second() { return left() + wide("固定", 36) + 36 * unit(); }
 
     private void ask(String id, JSONObject t) {
-        ((Main) v.getContext()).clock(Tasks.clock(t.optInt("c", 450)), c -> { try { Tasks.clock(st, id, c); v.changed(false); } catch (Exception ignored) { } });
+        ((Main) v.getContext()).clock(t.optInt("c", 450), c -> { try { int was = t.optInt("c", -1); Tasks.clock(st, id, c); if (was >= 0 && was != c) later(() -> Tasks.clock(st, id, was)); v.changed(false); } catch (Exception ignored) { } });
     }
 
     /** 做完的固定任务重来：回到最前面，从 step 这一步做起 */

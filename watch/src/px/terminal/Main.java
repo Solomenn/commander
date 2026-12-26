@@ -53,21 +53,30 @@ public final class Main extends Activity {
     /** 微调：说要怎么改 */
     void tune(java.util.function.Consumer<String> done) { write("微调", "改", "_", done); }
 
-    /** 问几点。7:30、730、7 点半、7 都认；认不出来就再问 */
-    void clock(String was, java.util.function.IntConsumer done) {
-        write("几点", "定", was, x -> {
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,2}?)(?:\\D*(\\d{2}))?\\D*").matcher(x.replace("半", "30"));
-            int h = m.matches() ? Integer.parseInt(m.group(1)) : 99, n = h < 99 && m.group(2) != null ? Integer.parseInt(m.group(2)) : 0;
-            if (x.matches("\\d{2}")) { h = Integer.parseInt(x); n = 0; }
-            if (h > 23 || n > 59) clock(was, done); else done.accept(h * 60 + n);
-        });
+    /** 用滚轮选几点；was 是原来的时间，从 0 点起的分钟数 */
+    void clock(int was, java.util.function.IntConsumer done) {
+        Dialog d = new Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
+        Wheel w = new Wheel(this, was, c -> { d.dismiss(); done.accept(c); }, d::dismiss);
+        d.setContentView(w);
+        d.show();
+        w.requestFocus();
     }
 
     private void write(String ask, String say, String hint, java.util.function.Consumer<String> done) {
         float u = getResources().getDisplayMetrics().widthPixels / 466f;
         Typeface pixel = Typeface.createFromAsset(getAssets(), "pixel.otf");
         Dialog d = new Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
-        LinearLayout l = new LinearLayout(this);
+        LinearLayout l = new LinearLayout(this) {              // 向右滑：退出，写了一半的“纺织”留着
+            private float x, y;
+            @Override public boolean onInterceptTouchEvent(android.view.MotionEvent m) {
+                if (m.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { x = m.getX(); y = m.getY(); }
+                return m.getActionMasked() == android.view.MotionEvent.ACTION_MOVE && m.getX() - x > 40 * u && m.getX() - x > 1.5f * Math.abs(m.getY() - y);
+            }
+            @Override public boolean onTouchEvent(android.view.MotionEvent m) {
+                if (m.getActionMasked() == android.view.MotionEvent.ACTION_UP && m.getX() - x > getWidth() * .2f && m.getX() - x > 1.5f * Math.abs(m.getY() - y)) d.dismiss();
+                return true;
+            }
+        };
         l.setOrientation(LinearLayout.VERTICAL);
         l.setGravity(Gravity.CENTER_HORIZONTAL);
         l.setBackgroundColor(Color.BLACK);
@@ -82,14 +91,18 @@ public final class Main extends Activity {
         if (ask.isEmpty()) { e.setText(draft); e.setSelection(e.length()); }
         d.setOnDismissListener(x -> { if (ask.isEmpty()) draft = sent[0] ? "" : e.getText().toString(); });
         e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(ask.isEmpty() ? 600 : 200)});
-        e.setInputType(say.equals("定") ? InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME : InputType.TYPE_CLASS_TEXT);
+        e.setInputType(InputType.TYPE_CLASS_TEXT);
         e.setHorizontallyScrolling(false);
         e.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         TextView ok = new TextView(this);
         ok.setText(say);
         ok.setGravity(Gravity.CENTER);
-        ok.setPadding(Math.round(50 * u), Math.round(20 * u), Math.round(50 * u), Math.round(20 * u));
-        for (TextView t : new TextView[]{q, e, ok}) { t.setTypeface(pixel); t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 36 * u); t.setTextColor(t == q ? 0xFF7DF0F5 : 0xFFD6FFFF); t.setHintTextColor(0xFF4FA9B6); }
+        ok.setPadding(Math.round(30 * u), Math.round(20 * u), Math.round(30 * u), Math.round(20 * u));
+        TextView back = new TextView(this);
+        back.setText("返回");
+        back.setPadding(Math.round(30 * u), Math.round(20 * u), Math.round(30 * u), Math.round(20 * u));
+        back.setOnClickListener(v -> d.dismiss());
+        for (TextView t : new TextView[]{q, e, ok, back}) { t.setTypeface(pixel); t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 36 * u); t.setTextColor(t == q ? 0xFF7DF0F5 : t == back ? 0xFF4FA9B6 : 0xFFD6FFFF); t.setHintTextColor(0xFF4FA9B6); }
         Runnable go = () -> {
             String x = e.getText().toString().trim();
             if (x.isEmpty()) return;
@@ -101,7 +114,11 @@ public final class Main extends Activity {
         e.setOnEditorActionListener((v, a, k) -> { go.run(); return true; });
         l.addView(q);
         l.addView(e, new LinearLayout.LayoutParams(-1, -2));
-        l.addView(ok);
+        LinearLayout keys = new LinearLayout(this);
+        keys.setGravity(Gravity.CENTER);
+        keys.addView(back);
+        keys.addView(ok);
+        l.addView(keys);
         d.setContentView(l);
         d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         d.show();

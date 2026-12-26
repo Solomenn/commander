@@ -92,7 +92,10 @@ header{display:flex;align-items:center;min-height:44px;margin:0 6px 0 0}
 #list .drag{position:relative;z-index:1;background:#0A0F16}#list .drag .grab{cursor:grabbing;color:var(--gold)}#list.sorting li:not(.drag){transition:transform .15s}
 #list .t{display:flex;flex:1;min-width:0;gap:12px;align-items:baseline;padding:10px 0;text-align:left;color:var(--mute)}#list .t:hover{color:var(--ivory)}
 #list .t span{flex:1;min-width:0;overflow-wrap:anywhere}#list .t .num{flex:none;color:#A08A55}
-#list .over .t,#list .over .rib,#list .over ol{opacity:.55}#list .redo{flex:none;min-height:44px;padding:0 0 0 18px;color:var(--gold)}#list .redo:hover{color:var(--lit)}#list .pin{min-height:44px;padding:0 22px 0 0;color:var(--mute)}#list .o .icon,#list .o>:last-child{margin-left:auto}#list .o .at{width:auto;flex:none;min-height:44px;padding:0;margin-right:22px;color:var(--ivory);color-scheme:dark}#list .at::-webkit-calendar-picker-indicator{display:none}#list .pin:hover{color:var(--lit)}#list .pin[aria-pressed=true]{color:var(--gold)}
+.wheel{display:flex;align-items:center;gap:10px;margin:4px 0 10px;font-size:24px}.wheel .col{height:132px;width:72px;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;overscroll-behavior:contain;padding:44px 0;outline:0;touch-action:pan-y;-webkit-mask:linear-gradient(#0002,#000 40% 60%,#0002);mask:linear-gradient(#0002,#000 40% 60%,#0002)}.wheel .col::-webkit-scrollbar{display:none}
+.wheel span{display:block;height:44px;line-height:44px;text-align:center;scroll-snap-align:center;color:var(--mute);cursor:pointer}.wheel .on{color:var(--lit);text-shadow:var(--glow)}.wheel b{font-weight:400;color:var(--lit)}.wheel .col:focus-visible .on{box-shadow:inset 0 -2px 0 var(--gold)}
+.wheel .no{margin-left:auto}.wheel .no,:is(#plans,.talk) form .no{min-height:44px;padding:0 12px;font-size:var(--fs);color:var(--mute);background:none;box-shadow:none}.wheel .no:hover,.talk .no:hover{color:var(--lit)}.wheel button:last-child{font-size:var(--fs);min-height:44px;padding:0 26px;background:var(--ivory);color:var(--ink);box-shadow:0 -2px 0 #AEB8C4,0 2px 0 #AEB8C4,-2px 0 0 #AEB8C4,2px 0 0 #AEB8C4}
+#list .over .t,#list .over .rib,#list .over ol{opacity:.8}#list .redo{flex:none;min-height:44px;padding:0 0 0 18px;color:var(--gold)}#list .redo:hover{color:var(--lit)}#list .pin{min-height:44px;padding:0 22px 0 0;color:var(--mute)}#list .o .icon,#list .o>:last-child{margin-left:auto}#list .o .at{width:auto;flex:none;min-height:44px;padding:0;margin-right:22px;color:var(--ivory)}#list .pin:hover{color:var(--lit)}#list .pin[aria-pressed=true]{color:var(--gold)}
 #list>li:first-child .t{font-size:24px;line-height:1.4;color:var(--lit)}#list>li:first-child .num{color:var(--gold)}
 .rib{position:relative;height:6px;background:repeating-linear-gradient(90deg,#3B372D 0 2px,#0000 2px 6px)}
 .rib b{position:absolute;inset:0 auto 0 0;background:conic-gradient(var(--lit) 25%,#B7B3A4 0 50%,var(--lit) 0 75%,#B7B3A4 0) 0 0/4px 4px}
@@ -320,18 +323,24 @@ function play(e,frames,ms,t0,easing){if(still)return;const t=performance.now()-t
 function ribbon(t,g){const to=100*g.done/g.n,w=wove.get(t.id)||{from:to,to,t0:0},r=el('div','rib'),b=el('b');if(w.to!=to)Object.assign(w,{from:w.to,to,t0:performance.now()});wove.set(t.id,w);
   b.style.width=to+'%';r.append(b);play(b,[{width:w.from+'%'},{width:to+'%'}],700,w.t0,'steps(14)');return r}
 /** 重画一块地方，画完把键盘焦点还给原来那个按钮或输入框：键盘能接着按，正在写的字不断 */
-let painting=false,timing='',timer=null; // timing 是正在写几点的任务
+let painting=false,timing='',timer=null; // timing 是正在选几点的任务，timer 是它的滚轮
 function hold(box,paint){const a=document.activeElement,li=box.contains(a)&&a!=box?a.closest('[data-id]'):null,all=e=>[...e.querySelectorAll('button,input')],n=li?all(li).indexOf(a):-1,sel=a.type=='text'?[a.selectionStart,a.selectionEnd]:null;painting=true;paint();painting=false;
   if(n<0||document.activeElement==a)return;const to=a.isConnected?a:all([...box.querySelectorAll('[data-id]')].find(l=>l.dataset.id==li.dataset.id)||box)[n];if(!to)return;to.focus({preventScroll:true});if(sel&&to==a)a.setSelectionRange(...sel)}
 let talk='',talker=null; // 正在写怎么改的任务，和那个输入框
 /** 微调：跟 LLM 说怎么改这个任务 */
-function talkTo(t){const f=el('form'),i=el('input'),b=el('button','','改'),u=el('div','talk');b.type='submit';i.ariaLabel='微调 '+t.title;i.maxLength=300;f.append(i,b);u.append(f);talker=u;talk=t.id;
+function talkTo(t){timing='';const f=el('form'),i=el('input'),b=el('button','','改'),no=el('button','no','返回'),u=el('div','talk');b.type='submit';no.type='button';no.onclick=()=>{talk='';draw()};i.ariaLabel='微调 '+t.title;i.maxLength=300;f.append(i,no,b);u.append(f);talker=u;talk=t.id;
   f.onsubmit=e=>{e.preventDefault();const x=i.value.trim();if(!x)return i.focus();i.blur();talk='';if(!mem.get('llm')){openCfg(true);after=()=>weave(x,x,t.id);return}weave(x,x,t.id)};
   i.onkeydown=e=>{if(e.key=='Escape'){e.stopPropagation();talk='';draw()}};draw();i.focus()}
-/** 写几点：离开输入框就算定下，空着就不变，Esc 不改 */
-function setClock(t){const i=timer=el('input','at');i.type='time';i.ariaLabel='几点';if(t.c>=0)i.value=clockOf(t.c).padStart(5,'0');timing=t.id;
-  const end=ok=>{if(timing!=t.id||timer!=i)return;timing='';const [h,m]=i.value.split(':');if(ok&&i.value&&h*60+ +m!=t.c)op({t:'clock',x:t.id,c:h*60+ +m});else draw()};
-  i.onblur=()=>{if(!painting)end(true)};i.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();end(true)}else if(e.key=='Escape'){e.stopPropagation();end(false)}};draw();i.focus();if(matchMedia('(pointer:coarse)').matches)try{i.showPicker()}catch{}}
+/** 选几点的滚轮：左边小时，右边分钟，5 分钟一格，上下滑着选；原来的时间不在格子上（例如 7:32）时多出它那一格。点“确定”才定下 */
+function setClock(t){const c0=t.c>=0?t.c:450,d=el('div','wheel'),z=n=>String(n).padStart(2,'0'),mins=[...new Set([...Array(12).keys()].map(k=>k*5).concat(c0%60))].sort((a,b)=>a-b);
+  const col=(name,l,v,f)=>{const u=el('div','col');u.tabIndex=0;u.role='spinbutton';u.ariaLabel=name;u.k=l.indexOf(v);
+    const mark=()=>{[...u.children].forEach((b,k)=>b.classList.toggle('on',k==u.k));u.ariaValueNow=l[u.k]},go=k=>u.scrollTo({top:Math.max(0,Math.min(l.length-1,k))*44,behavior:still?'auto':'smooth'});
+    l.forEach((x,k)=>{const b=el('span','',f(x));b.onclick=()=>go(k);u.append(b)});u.onscroll=()=>{if(!u.isConnected)return;const k=Math.max(0,Math.min(l.length-1,Math.round(u.scrollTop/44)));if(k!=u.k){u.k=k;mark()}};
+    u.onkeydown=e=>{const k=e.key=='ArrowDown'?1:e.key=='ArrowUp'?-1:0;if(k){e.preventDefault();u.k=Math.max(0,Math.min(l.length-1,u.k+k));mark();u.scrollTop=u.k*44}};mark();u.value=()=>l[u.k];return u};
+  const h=col('小时',[...Array(24).keys()],c0/60|0,String),m=col('分钟',mins,c0%60,z),ok=el('button','','确定'),no=el('button','no','返回');no.onclick=()=>{timing='';draw()};
+  ok.onclick=()=>{timing='';const c=h.value()*60+m.value();if(c==t.c)return draw();if(t.c>=0)undo({t:'clock',x:t.id,c:t.c});op({t:'clock',x:t.id,c})};
+  d.onkeydown=e=>{if(e.key=='Escape'){e.stopPropagation();timing='';draw()}else if(e.key=='Enter'&&e.target!=ok&&e.target!=no){e.preventDefault();ok.click()}};
+  d.append(h,el('b','',':'),m,no,ok);d.place=()=>{for(const u of [h,m])u.scrollTop=u.k*44};timer=d;timing=t.id;talk='';draw();h.focus({preventScroll:true});d.scrollIntoView({block:'nearest'})}
 function draw(){if(frozen&&Date.now()>=clearing)frozen=null;const tasks=frozen?.l||list();term();drawFate();drawPlans();
   const tops=new Map([...$('list').children].map(l=>[l.dataset.id,l.getBoundingClientRect().top]));
   $('pause').innerHTML=paused?ICON.play:ICON.pause;$('pause').ariaLabel=$('pause').title=paused?'睁开双目':'合上双目';$('pause').hidden=!tasks.length;
@@ -344,8 +353,8 @@ function draw(){if(frozen&&Date.now()>=clearing)frozen=null;const tasks=frozen?.
         const r=el('li',(over?t.c>=0?'':'d':x.s==frozen?.s?'n cut':k==t.i?'n':x.d?'d':'')+(x.p?' s':'')),q=el('button');q.append(el('span','',x.x));const here=!over&&!n&&k==t.i&&!paused;if(here)q.title='拆小';q.onclick=()=>{if(frozen)return;if(here)return smaller();if(over)return redo(x.s);const a=tasks[0],c=a.steps[a.i],back={t:'go',x:a.id,s:c.s},off=paused?[{t:'pause',v:true}]:[];op({t:'go',x:t.id,s:x.s});x.s==c.s?undo():undo(...(x.d?[{t:'done',s:x.s}]:[]),back,...off)};r.append(q);ol.append(r)}); // 点哪一步就改做哪一步；点做过的就退回去；点现在这一步就把它拆小
       const o=el('div','o');
       o.append(icon('del','废止',()=>{op({t:'del',x:t.id});undo({t:'undo',x:t.id,gone:{task:t,at:over?-1:n}})}));
-      const e=el('button','pin','固定'),c=el('button','pin','固定时间'),on=t.c>=0;e.ariaPressed=!!t.e;e.onclick=()=>op({t:'pin',x:t.id,v:!t.e});c.ariaPressed=on;c.onclick=()=>on?op({t:'clock',x:t.id,c:-1}):setClock(t);
-      const w=timing==t.id?timer:on?el('button','at',clockOf(t.c)):'';if(on&&w!=timer)w.onclick=()=>setClock(t);const m=el('button','pin','微调');m.ariaExpanded=talk==t.id;m.onclick=()=>{if(talk==t.id){talk='';draw()}else talkTo(t)};o.prepend(e,c,w,m);li.append(ol,o);if(talk==t.id)li.append(talker)}
+      const e=el('button','pin','固定'),c=el('button','pin','固定时间'),on=t.c>=0;e.ariaPressed=!!t.e;const back=()=>on&&undo({t:'clock',x:t.id,c:t.c});e.onclick=()=>{back();op({t:'pin',x:t.id,v:!t.e})};c.ariaPressed=on;c.onclick=()=>{if(timing==t.id){timing='';if(!on)return draw()}if(!on)return setClock(t);back();op({t:'clock',x:t.id,c:-1})};
+      const w=on?el('button','at',clockOf(t.c)):'';if(on)w.onclick=()=>{if(timing==t.id){timing='';draw()}else setClock(t)};const m=el('button','pin','微调');m.ariaExpanded=talk==t.id;m.onclick=()=>{if(talk==t.id){talk='';draw()}else talkTo(t)};o.prepend(e,c,w,m);li.append(ol,o);if(timing==t.id)li.append(timer);if(talk==t.id)li.append(talker)}
     const said=Object.entries(rows).filter(([k,r])=>plans.some(p=>p.to==t.id&&p.id==r.dataset.id)).map(([k,r])=>r);if(said.length){const u=el('ul','talk');u.append(...said);li.append(u)}
     if(tuned==t.id){const b=el('button','back','撤回');b.onclick=()=>$('undo').onclick();li.append(b)} // 正在微调它：说的话和 LLM 回的话就在这个任务下面
 
@@ -353,6 +362,7 @@ function draw(){if(frozen&&Date.now()>=clearing)frozen=null;const tasks=frozen?.
   if(!dragging){const now=performance.now();for(const l of $('list').children){const id=l.dataset.id,y=tops.get(id);if(!born.has(id))born.set(id,booted?now:0);
       play(l,[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],520,born.get(id),'steps(16)');
       const d=y==null?0:y-l.getBoundingClientRect().top;if(Math.abs(d)>1&&!still)l.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'})}}
+  if(timing&&timer.isConnected)timer.place(); // 重画后滚轮会回到顶上，放回选着的那一格
   const ol=$('list').querySelector('ol');if(ol){const now=ol.querySelector('.n');ol.scrollTop=y>=0?y:now?now.offsetTop-ol.offsetTop-40:0;
     let k=0;for(const l of ol.children)if(l.offsetTop+l.offsetHeight>ol.scrollTop&&k<14)play(l,[{opacity:0,transform:'translateX(-14px)'},{opacity:1,transform:'none'}],160,opened+30*k++,'steps(5)')}
   mem.set('tasks',{...base,pend})}
@@ -482,8 +492,8 @@ const petals=(()=>{const c=$('petals'),x=c.getContext('2d'),R=Math.random,S=48;l
   new ResizeObserver(paint).observe(v);new ResizeObserver(paint).observe($('stepActs'))})();
 let undoT;
 /** 做完一步、换一步、拆小、废止以后，20 秒内可以撤回。o 是撤回时要做的操作，可以有几个 */
-let tuned=''; // 刚微调好的任务：它的撤回放在这个任务下面，别的撤回在终端下面
-function undo(...o){const b=$('undo');clearTimeout(undoT);tuned=o[0]?.t=='untune'?o[0].x:'';b.hidden=!o[0]||!!tuned;if(!o[0])return;b.onclick=()=>{undo();fin='';op(...o)};undoT=setTimeout(()=>{const t=tuned;undo();if(t)draw()},20000)}
+let tuned=''; // 刚微调好、刚改了固定时间的任务：它的撤回放在这个任务下面，别的撤回在终端下面
+function undo(...o){const b=$('undo');clearTimeout(undoT);tuned=['untune','clock'].includes(o[0]?.t)?o[0].x:'';b.hidden=!o[0]||!!tuned;if(!o[0])return;b.onclick=()=>{undo();fin='';op(...o)};undoT=setTimeout(()=>{const t=tuned;undo();if(t)draw()},20000)}
 /** 屏上看到的 = 手表最后一次发来的，加上之后各端做的操作。倒计时和加护也在这里算，规则和手表一样，所以手表没开时照样走 */
 function view(){const b=structuredClone(base);pend.forEach(o=>{ring(b,o.at);fateLate(b,o.at);OPS[o.t](b,o);fateTrack(b,o.at)});ring(b,Date.now());fateLate(b,Date.now());fate=b.fate||null;tasks=b.tasks;rest=b.rest||[];paused=b.paused;sets=b.set;if(drawn&&drawn!=fine())drawFine();if($('dlg').open)drawSets();
   if(!TRY&&sets&&'fine' in sets&&!mem.get('fineSent')){mem.set('fineSent',1);const k=FINE.indexOf(mem.get('fine'));if(k>=0&&k!=sets.fine)setTimeout(()=>op({t:'set',k:'fine',v:k}))}} // 手表刚换新版：把这个浏览器以前选的粗细交给它
