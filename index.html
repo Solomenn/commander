@@ -316,7 +316,7 @@ function grab(li,id,from){const b=icon('grab','拖动排序');b.classList.add('g
   return b}
 let seen=null; // 正在终端上看做过的哪一步：{id 任务, s 步骤, at 当时正在做的步骤}
 /** 点做过的一步：到终端上看，任务不变。点列表里现在这一步就看完了 */
-function lookAt(t,x){seen={id:t.id,title:t.title,s:x.s,at:cur()?.s||'',y:scrollY};undo();draw();$('term').scrollIntoView({block:'nearest',behavior:still?'auto':'smooth'})}
+function lookAt(t,x){seen={id:t.id,title:t.title,s:x.s,at:cur()?.s||'',y:scrollY};draw();$('term').scrollIntoView({block:'nearest',behavior:still?'auto':'smooth'})}
 /** 看的时候点一下终端：看完了，回到列表刚才的位置 */
 $('term').onclick=()=>{if(!seen)return;const y=seen.y;seen=null;draw();scrollTo({top:y,behavior:still?'auto':'smooth'})};
 /** 长按做过的一步 0.6 秒：去掉划线，这个任务回到这一步；任务的顺序不动。返回松手后的那一下点击要不要算 */
@@ -406,8 +406,11 @@ const fill=x=>{const i=$('in');i.value=x;i.style.height='';if(x)i.style.height=M
 /** 发一条消息；9 秒内手表没有任何回应就算没连上；quiet：手表不在也照样生效的操作，只熄掉手表图标，不报错。发不出去时报错 */
 async function act(o,quiet){tell('');const m={id:newId(),...o};try{await send(m)}catch(e){throw e instanceof TypeError?Error('连不上中转站'):e}
   clearTimeout(helloT);helloT=setTimeout(()=>{setOn(false);if(wait){wait='';draw()}if(!quiet)tell('手表没连上',1)},9000);return m.id}
+/** 旧版手表不认识 back 和 seat：换成它认识的几个操作，结果一样。新版手表打招呼时会说 v:2 */
+function known(o){if(mem.get('v',0)>=2||o.t!='back'&&o.t!='seat')return o;const x=o.x,to=o.t=='back'?tasks.findIndex(t=>t.id==x):o.to,go=s=>({t:'go',x,s});
+  return [...(o.t=='back'?[go(o.s)]:[...(o.d?[go(o.d),{t:'done',s:o.d}]:[]),go(o.s)]),...(to>0?[{t:'move',x,to}]:[]),...((o.v??paused)?[{t:'pause',v:true}]:[])]}
 /** 改任务表的操作：先在这里生效，再发给手表；发不出去就退回 */
-async function op(...l){if(l[0].t!='done')frozen=null;const ms=l.map(o=>({id:newId(),at:Date.now(),...o}));pend.push(...ms);view();draw(); // 几个一起时，屏上一次变完，再按先后一个个发
+async function op(...l){l=l.flatMap(known);if(l[0].t!='done')frozen=null;const ms=l.map(o=>({id:newId(),at:Date.now(),...o}));pend.push(...ms);view();draw(); // 几个一起时，屏上一次变完，再按先后一个个发
   try{for(const m of ms)await act({...m,gone:undefined},true);return true}catch(e){pend=pend.filter(p=>!ms.includes(p));view();draw();tell(e.message,1)}}
 /** 和手表上 Tasks.java 里同名的操作做一样的事 */
 /** 固定的任务带 e：做完不消失，步骤全部重置后放进 rest，排在列表最下面；点“重来”回到最前面，从第一步再做 */
@@ -504,9 +507,9 @@ const petals=(()=>{const c=$('petals'),x=c.getContext('2d'),R=Math.random,S=48;l
     x.fillStyle='#94783F';x.fillRect(w-4,hy-2,12,2)}
   new ResizeObserver(paint).observe(v);new ResizeObserver(paint).observe($('stepActs'))})();
 let undoT;
-/** 做完一步、换一步、拆小、废止以后，20 秒内可以撤回。o 是撤回时要做的操作，可以有几个 */
+/** 做完一步、换一步、拆小、废止以后，20 秒内可以撤回；屏上还是 _CLEAR_ 时点，马上换回那一步。o 是撤回时要做的操作，可以有几个 */
 let tuned=''; // 刚微调好、刚改了固定时间、刚换了一步、刚撤销一步的任务：它的撤回放在这个任务下面，别的撤回在终端下面
-function undo(...o){const b=$('undo');clearTimeout(undoT);tuned=['untune','clock','seat'].includes(o[0]?.t)?o[0].x:'';b.hidden=!o[0]||!!tuned;if(!o[0])return;b.onclick=()=>{undo();fin='';op(...o)};undoT=setTimeout(()=>{const t=tuned;undo();if(t)draw()},20000)}
+function undo(...o){const b=$('undo');clearTimeout(undoT);tuned=['untune','clock','seat'].includes(o[0]?.t)?o[0].x:'';b.hidden=!o[0]||!!tuned;if(!o[0])return;b.onclick=()=>{undo();fin='';if(Date.now()<clearing){clearing=0;shown='';run++}op(...o)};undoT=setTimeout(()=>{const t=tuned;undo();if(t)draw()},20000)}
 /** 屏上看到的 = 手表最后一次发来的，加上之后各端做的操作。倒计时和加护也在这里算，规则和手表一样，所以手表没开时照样走 */
 function view(){const b=structuredClone(base);pend.forEach(o=>{ring(b,o.at);fateLate(b,o.at);OPS[o.t](b,o);fateTrack(b,o.at)});ring(b,Date.now());fateLate(b,Date.now());fate=b.fate||null;tasks=b.tasks;rest=b.rest||[];paused=b.paused;sets=b.set;if(drawn&&drawn!=fine())drawFine();if($('dlg').open)drawSets();
   if(!TRY&&sets&&'fine' in sets&&!mem.get('fineSent')){mem.set('fineSent',1);const k=FINE.indexOf(mem.get('fine'));if(k>=0&&k!=sets.fine)setTimeout(()=>op({t:'set',k:'fine',v:k}))}} // 手表刚换新版：把这个浏览器以前选的粗细交给它
@@ -563,7 +566,7 @@ async function handle(m){
   if(m.f!='w')return;
     if(m.t=='on'?m.id==hiId:Date.now()-since0>3000){ // 刚连上时收到的是旧消息，不能说明手表在线
       clearTimeout(helloT);if(!online)tell('');setOn(true)}
-    if(m.t=='on'){mem.set('llm',m.m||'');
+    if(m.t=='on'){mem.set('llm',m.m||'');mem.set('v',m.v||0);
       if(m.id==hiId){const t=hiAt;setTimeout(()=>{const n=pend.length;pend=pend.filter(o=>o.at>t);if(n!=pend.length){view();draw()}},3000)}return} // 手表答了这句问候，说明之前发的它都处理过了
     if(m.t=='mem')return; // 旧版手表发来的记忆：不用了
     if(m.t=='tasks'){if(m.ack){acked.add(m.ack);const o=pend.find(o=>o.id==m.ack);pend=pend.filter(x=>x!=o);
@@ -611,7 +614,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&key){list
   else{if(!/^[0-9a-f]{32}$/.test(secret))secret=mem.get('secret','');
   if(!secret){$('nokey').hidden=false;if(matchMedia('(pointer:fine)').matches)$('link').focus();
     $('link').oninput=()=>{const x=$('link').value.trim(),k=x.match(/(?:^|#)([0-9a-f]{32})$/i);if(k)location.hash=k[1].toLowerCase();else $('linkErr').textContent=x?'这不是配对链接':''};return} // 电脑扫不了二维码：贴上手机页面右上角复制的链接就配对好了
-  if(mem.get('secret')!=secret){['tasks','plans','since','llm'].forEach(k=>mem.set(k,null));mem.set('secret',secret)} // 换了手表或重装：任务清掉
+  if(mem.get('secret')!=secret){['tasks','plans','since','llm','v'].forEach(k=>mem.set(k,null));mem.set('secret',secret)} // 换了手表或重装：任务清掉
   if(location.hash.slice(1)!=secret)history.replaceState(null,'','#'+secret); // 留在地址里：添加到主屏幕或程序坞后还能认出配对
   topic='px'+[...await sha('topic:'+secret)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,32);
   key=await crypto.subtle.importKey('raw',await sha('enc:'+secret),'AES-GCM',false,['encrypt','decrypt'])}

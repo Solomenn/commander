@@ -56,7 +56,7 @@ const st=(id,s,x='')=>out({t:'st',id,s,x});
 const off=new Set(); // 点了不拆、不等的消息编号
 const on={
   drop(m){off.add(m.x)},
-  hi(m){if(ring(W,Date.now())|fateLate(W,Date.now()))W.rev++;out({t:'on',id:m.id,m:W.model});if(m.rev!=W.rev){W.rev--;sync('')}},
+  hi(m){if(ring(W,Date.now())|fateLate(W,Date.now()))W.rev++;out({t:'on',id:m.id,m:W.model,v:2});if(m.rev!=W.rev){W.rev--;sync('')}},
   async plan(m){st(m.id,'got');try{if(m.to){const find=()=>[...W.tasks,...(W.rest||[])].find(t=>t.id==m.to),t=structuredClone(find());if(!t)throw Error('这个任务已经不在了');
       const o=await tune(t,m.x);if(off.has(m.id))return;if(String(o.ask??'').trim())return st(m.id,'ask',cut(o.ask,200));change(find(),t,o);st(m.id,'ok');return sync('')}
     const o=await plan(m.x);if(off.has(m.id))return;if(!o.tasks?.length)return st(m.id,'ask',cut(o.ask,200));
