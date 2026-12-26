@@ -43,7 +43,7 @@ final class Stream {
             for (int k = 0; k < d.n; k++) {
                 float y = ((int) Math.floor(d.y / row) - k) * row;
                 if (y < 0 || y > w + row) continue;
-                p.setAlpha(Math.round(255 * .42f * (1 - k / (float) d.n)));
+                p.setAlpha(Math.round(255 * .17f * (1 - k / (float) d.n)));
                 c.drawText(at(d.k + k * 17 + (int) (now / 900 % 9973)), d.x, y, p);
             }
         }

@@ -6,7 +6,7 @@ const W=mem.get('watch')||{tasks:[],rev:0,paused:false,mem:'',mrev:0,base:'',mod
 W.set||={vib:2,snd:1,nud:3,lock:1};W.set.fine??=1;fresh(W.tasks);W.fate||={g:0,day:'',step:'',r:0};
 const keep=()=>mem.set('watch',W);
 const out=m=>{line=line.then(()=>handle({f:'w',...m})).catch(e=>console.error(e))};
-const sync=ack=>{fateTrack(W,Date.now());W.rev++;keep();out({t:'tasks',rev:W.rev,k:0,n:1,a:structuredClone(W.tasks),pause:W.paused,set:W.set,fate:structuredClone(W.fate),ack});if(W.told!=W.mrev)sendM()};
+const sync=ack=>{fateTrack(W,Date.now());W.rev++;keep();out({t:'tasks',rev:W.rev,k:0,n:1,a:structuredClone(W.tasks),rest:structuredClone(W.rest||[]),pause:W.paused,set:W.set,fate:structuredClone(W.fate),ack});if(W.told!=W.mrev)sendM()};
 const sendM=()=>{W.told=W.mrev;keep();out({t:'mem',r:W.mrev,k:0,n:1,x:W.mem})};
 
 // ---- 任务表 ----
@@ -37,7 +37,7 @@ async function json(name,user,field,ask,effort){const [a,b]=await Promise.all(['
     if(k)throw Error('LLM 答非所问，再试一次或换个模型。')}}
 const memo=()=>`记忆：\n${W.mem||'（空）'}\n\n`;
 function plan(x){const d=new Date(),w='日一二三四五六'[d.getDay()],asked=x.includes('\n问：');
-  return json('plan',`${memo()}任务表里已经有的：\n${W.tasks.map(t=>{const g=prog(t);return `${t.title}，做完 ${g.done}/${g.n}\n`}).join('')||'（空）\n'}\n现在是${d.getMonth()+1}月${d.getDate()}日 星期${w} ${d.toTimeString().slice(0,5)}。他写的话：\n${x}`+(asked?'\n\n你已经问过了，“答：”后面是他的回答。不要再问，按已有的信息拆。':''),'tasks',!asked,'high')}
+  return json('plan',`${memo()}任务表里已经有的：\n${W.tasks.map(t=>{const g=prog(t);return `${t.title}，做完 ${g.done}/${g.n}\n`}).concat((W.rest||[]).map(t=>`${t.title}，固定的，上一遍做完了\n`)).join('')||'（空）\n'}\n现在是${d.getMonth()+1}月${d.getDate()}日 星期${w} ${d.toTimeString().slice(0,5)}。他写的话：\n${x}`+(asked?'\n\n你已经问过了，“答：”后面是他的回答。不要再问，按已有的信息拆。':''),'tasks',!asked,'high')}
 async function split(t){const s=t.steps,i=t.i,l=s.map((o,k)=>`${k+1}. ${o.x}${o.d?'（已做完）':''}\n`).slice(Math.max(0,i-3),i+4).join('');
   return (await json('split',`${memo()}任务：${t.title}，共 ${s.length} 步\n前后几步：\n${l}`+(s[i].px?`这一步是从“${s[i].px}”里拆出来的，还是太难。\n`:'')+`他做不动的是这一步：${s[i].x}`,'steps',false,'low')).steps}
 
@@ -46,21 +46,21 @@ const st=(id,s,x='')=>out({t:'st',id,s,x});
 const off=new Set(); // 点了不拆、不等的消息编号
 const on={
   drop(m){off.add(m.x)},
-  hi(m){if(fateLate(W,Date.now()))W.rev++;out({t:'on',id:m.id,m:W.model,r:W.mrev});if(m.rev!=W.rev){W.rev--;sync('')}if(m.mrev!=W.mrev)sendM()},
+  hi(m){if(ring(W,Date.now())|fateLate(W,Date.now()))W.rev++;out({t:'on',id:m.id,m:W.model,r:W.mrev});if(m.rev!=W.rev){W.rev--;sync('')}if(m.mrev!=W.mrev)sendM()},
   async plan(m){st(m.id,'got');try{const o=await plan(m.x);if(off.has(m.id))return;if(!o.tasks?.length)return st(m.id,'ask',cut(o.ask,200));
     (o.remember||[]).slice(0,5).forEach(learn);
-    for(const t of o.tasks.slice(0,5)){if(t.same){const h=W.tasks.find(y=>y.title==String(t.same).trim());if(h)OPS.first(W,{x:h.id});continue}const steps=clean(t.steps,100);if(steps.length)W.tasks.push({id:newId(),title:cut(t.title||'未命名',24),who:cut(t.who||'受令者',10),steps,i:0,v:2})}
+    for(const t of o.tasks.slice(0,5)){if(t.same){const hit=y=>y.title==String(t.same).trim(),z=(W.rest||[]).findIndex(hit);if(z>=0)W.tasks.push(...W.rest.splice(z,1));const h=W.tasks.find(hit);if(h)OPS.first(W,{x:h.id});continue}const steps=clean(t.steps,100);if(steps.length)W.tasks.push({id:newId(),title:cut(t.title||'未命名',24),who:cut(t.who||'受令者',10),steps,i:0,v:2})}
     st(m.id,'ok');sync('')}catch(e){st(m.id,'err',e.message)}},
   async stuck(m){st(m.id,'got');const t=W.tasks[0],now=t&&t.steps[t.i];if(!now||now.s!=m.s)return sync('');
     try{const small=clean(await split(t),5);if(off.has(m.id))return;const k=t.steps.indexOf(now);if(W.tasks[0]!=t||k!=t.i||!small.length)return sync('');
       t.steps.splice(k,1,...small.map(x=>({...x,p:now.p||now.s,px:now.px||now.x,pm:now.pm||now.m})));log(`做不动，换成了更小的几步：“${now.x}”（${t.title}）`);sync('')}catch(e){st(m.id,'err',e.message)}},
   mem(m){if(!m.k)W.in=[];W.in[m.k]=m.x;if(W.in.filter(x=>x!=null).length==m.n){setM(W.in.join(''));delete W.in;sendM()}},
   async cfg(m){W.base=m.base;W.model=m.model;if(m.key)W.key=m.key;keep();try{await call('只回一个字。','好','');st(m.id,'ok',W.model)}catch(e){st(m.id,'err',e.message)}}};
-for(const k of ['done','first','go','del','pause','undo','join','move','set','time'])on[k]=m=>{const t=k=='del'?W.tasks.find(t=>t.id==m.x):W.tasks[0];
+for(const k of ['done','first','go','del','pause','undo','join','move','set','time','pin','nap','clock'])on[k]=m=>{const t=k=='del'?W.tasks.find(t=>t.id==m.x):W.tasks[0];
   if(k=='del'&&t&&prog(t).done){const g=prog(t);log(`停下：${t.title}，做完 ${g.done}/${g.n}`)}
   if(k=='undo'){const l=W.mem.split('\n'),x=W.gone?.task;if(x?.id==m.x&&isLog(l.at(-1))&&l.at(-1).includes(x.title))setM(l.slice(0,-1).join('\n'))}
   OPS[k](W,m);if(k=='done'&&t&&!W.tasks.includes(t))log(`已执行：${t.title}`);sync(m.id)};
-setInterval(()=>{if(fateLate(W,Date.now()))sync('')},3000); // 倒计时走完就减加护
+setInterval(()=>{if(ring(W,Date.now())|fateLate(W,Date.now()))sync('')},3000); // 倒计时走完就减加护
 send=async o=>{setTimeout(()=>on[o.t](structuredClone(o)))};
 listen=()=>{since0=0};
 }

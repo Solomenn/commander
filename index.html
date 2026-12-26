@@ -92,6 +92,7 @@ header{display:flex;align-items:center;min-height:44px;margin:0 6px 0 0}
 #list .drag{position:relative;z-index:1;background:#0A0F16}#list .drag .grab{cursor:grabbing;color:var(--gold)}#list.sorting li:not(.drag){transition:transform .15s}
 #list .t{display:flex;flex:1;min-width:0;gap:12px;align-items:baseline;padding:10px 0;text-align:left;color:var(--mute)}#list .t:hover{color:var(--ivory)}
 #list .t span{flex:1;min-width:0;overflow-wrap:anywhere}#list .t .num{flex:none;color:#A08A55}
+#list .over .t,#list .over .rib,#list .over ol{opacity:.55}#list .redo{flex:none;min-height:44px;padding:0 0 0 18px;color:var(--gold)}#list .redo:hover{color:var(--lit)}#list .pin{min-height:44px;padding:0 22px 0 0;color:var(--mute)}#list .o .icon,#list .o>:last-child{margin-left:auto}#list .o .at{width:auto;flex:none;min-height:44px;padding:0;color:var(--ivory);color-scheme:dark}#list .at::-webkit-calendar-picker-indicator{display:none}#list .pin:hover{color:var(--lit)}#list .pin[aria-pressed=true]{color:var(--gold)}
 #list>li:first-child .t{font-size:24px;line-height:1.4;color:var(--lit)}#list>li:first-child .num{color:var(--gold)}
 .rib{position:relative;height:6px;background:repeating-linear-gradient(90deg,#3B372D 0 2px,#0000 2px 6px)}
 .rib b{position:absolute;inset:0 auto 0 0;background:conic-gradient(var(--lit) 25%,#B7B3A4 0 50%,var(--lit) 0 75%,#B7B3A4 0) 0 0/4px 4px}
@@ -176,7 +177,7 @@ let tasks=[], paused=false; // 屏上看到的任务表
 let memory='', mrev=-1, memParts={}; // 手表上记忆的副本；mrev 是第几版
 let hiAt=0, hiId='', since0=0; // 最近一次问手表在不在的消息编号；这次开始收消息的时刻
 let mine=''; // 这个网页自己最近一次拆小的消息编号
-let base={tasks:[],rev:-1,paused:false}, pend=[], sets=null;
+let base={tasks:[],rev:-1,paused:false}, pend=[], sets=null, rest=[]; // rest 是做完的固定任务
 // base 手表上任务表的原样；pend 已经发出、手表还没回应的操作。屏上看到的 = base 加上 pend，所以点了马上生效，手表没连上也能接着做
 let plans=[]; // 交给 LLM 拆的话：{id, x 原话, at 发出时间, got 手表收到的时间, ask 它问的问题, err 没拆成的原因}
 let parts={}, wait='', shown='', openId='';
@@ -307,7 +308,7 @@ function grab(li,id,from){const b=icon('grab','拖动排序');b.classList.add('g
       rows.forEach((r,k)=>{if(k!=from)r.li.style.transform=k>from&&k<=to?`translateY(${-h}px)`:k<from&&k>=to?`translateY(${h}px)`:''})},
     end=ok=>{if(!dragging)return;dragging=false;clearInterval(timer);li.classList.remove('drag');$('list').classList.remove('sorting');if(ok&&to!=from)op({t:'move',x:id,to});else draw()};
   b.onpointerdown=e=>{if(e.button)return;e.preventDefault();b.setPointerCapture(e.pointerId);dragging=true;to=from;y=e.clientY;y0=y+scrollY;
-    rows=[...$('list').children].map(l=>{const r=l.getBoundingClientRect();return {li:l,top:r.top+scrollY,height:r.height}});h=rows[from].height;li.classList.add('drag');$('list').classList.add('sorting');
+    rows=[...$('list').children].filter(l=>!l.classList.contains('over')).map(l=>{const r=l.getBoundingClientRect();return {li:l,top:r.top+scrollY,height:r.height}});h=rows[from].height;li.classList.add('drag');$('list').classList.add('sorting');
     timer=setInterval(()=>{const d=y<70?-10:y>innerHeight-70?10:0;if(d){const s=scrollY;scrollBy(0,d);if(s!=scrollY)place()}},16)}; // 拖到屏幕边上时页面跟着滚
   b.onpointermove=e=>{if(dragging){y=e.clientY;place()}};b.onpointerup=()=>end(true);b.onpointercancel=()=>end(false);
   b.onkeydown=e=>{const k=e.key=='ArrowUp'?from-1:e.key=='ArrowDown'?from+1:-1;if(k<0||k>=tasks.length)return;e.preventDefault();op({t:'move',x:id,to:k});$('list').querySelectorAll('.grab')[k]?.focus()};
@@ -316,23 +317,30 @@ function grab(li,id,from){const b=icon('grab','拖动排序');b.classList.add('g
 const born=new Map(), wove=new Map(); let opened=0;
 /** 列表每次都重画，所以动画按开始的时刻接着放，不从头来 */
 function play(e,frames,ms,t0,easing){if(still)return;const t=performance.now()-t0;if(t>ms)return;const a=e.animate(frames,{duration:ms,easing,fill:'backwards'});a.currentTime=Math.max(0,t)}
-function ribbon(t){const g=prog(t),to=100*g.done/g.n,w=wove.get(t.id)||{from:to,to,t0:0},r=el('div','rib'),b=el('b');if(w.to!=to)Object.assign(w,{from:w.to,to,t0:performance.now()});wove.set(t.id,w);
+function ribbon(t,g){const to=100*g.done/g.n,w=wove.get(t.id)||{from:to,to,t0:0},r=el('div','rib'),b=el('b');if(w.to!=to)Object.assign(w,{from:w.to,to,t0:performance.now()});wove.set(t.id,w);
   b.style.width=to+'%';r.append(b);play(b,[{width:w.from+'%'},{width:to+'%'}],700,w.t0,'steps(14)');return r}
 /** 重画一块地方，画完把键盘焦点还给原来那个按钮或输入框：键盘能接着按，正在写的字不断 */
-function hold(box,paint){const a=document.activeElement,li=box.contains(a)&&a!=box?a.closest('[data-id]'):null,all=e=>[...e.querySelectorAll('button,input')],n=li?all(li).indexOf(a):-1,sel=a.type=='text'?[a.selectionStart,a.selectionEnd]:null;paint();
+let painting=false,timing='',timer=null; // timing 是正在写几点的任务
+function hold(box,paint){const a=document.activeElement,li=box.contains(a)&&a!=box?a.closest('[data-id]'):null,all=e=>[...e.querySelectorAll('button,input')],n=li?all(li).indexOf(a):-1,sel=a.type=='text'?[a.selectionStart,a.selectionEnd]:null;painting=true;paint();painting=false;
   if(n<0||document.activeElement==a)return;const to=a.isConnected?a:all([...box.querySelectorAll('[data-id]')].find(l=>l.dataset.id==li.dataset.id)||box)[n];if(!to)return;to.focus({preventScroll:true});if(sel&&to==a)a.setSelectionRange(...sel)}
+/** 写几点：离开输入框就算定下，空着就不变，Esc 不改 */
+function setClock(t){const i=timer=el('input','at');i.type='time';i.ariaLabel='几点';if(t.c>=0)i.value=clockOf(t.c).padStart(5,'0');timing=t.id;
+  const end=ok=>{if(timing!=t.id||timer!=i)return;timing='';const [h,m]=i.value.split(':');if(ok&&i.value&&h*60+ +m!=t.c)op({t:'clock',x:t.id,c:h*60+ +m});else draw()};
+  i.onblur=()=>{if(!painting)end(true)};i.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();end(true)}else if(e.key=='Escape'){e.stopPropagation();end(false)}};draw();i.focus();if(matchMedia('(pointer:coarse)').matches)try{i.showPicker()}catch{}}
 function draw(){if(frozen&&Date.now()>=clearing)frozen=null;const tasks=frozen?.l||list();term();drawFate();drawPlans();
   const tops=new Map([...$('list').children].map(l=>[l.dataset.id,l.getBoundingClientRect().top]));
   $('pause').innerHTML=paused?ICON.play:ICON.pause;$('pause').ariaLabel=$('pause').title=paused?'睁开双目':'合上双目';$('pause').hidden=!tasks.length;
-  const was=$('list').querySelector('ol'),y=was&&was.dataset.id==openId+tasks.find(t=>t.id==openId)?.i?was.scrollTop:-1;
-  if(!dragging)hold($('list'),()=>$('list').replaceChildren(...tasks.map((t,n)=>{const li=el('li'),h=el('button','t'),g=prog(t);li.dataset.id=t.id;h.append(el('span','',t.title),el('span','num',`${g.at}/${g.n}`));h.ariaExpanded=openId==t.id;
-    h.onclick=()=>{openId=openId==t.id?'':t.id;opened=performance.now();draw()};const w=el('div','w');if(tasks.length>1)w.append(grab(li,t.id,n));w.append(h);li.append(w,ribbon(t));
+  const was=$('list').querySelector('ol'),y=was&&was.dataset.id==openId+[...tasks,...rest].find(t=>t.id==openId)?.i?was.scrollTop:-1;
+  if(!dragging)hold($('list'),()=>$('list').replaceChildren(...[...tasks,...rest.filter(t=>!tasks.some(y=>y.id==t.id))].map((t,n)=>{const over=n>=tasks.length,li=el('li',over?'over':''),h=el('button','t'),g=over?{...prog(t),at:prog(t).n,done:t.c>=0?0:prog(t).n}:prog(t);li.dataset.id=t.id;const redo=s=>{op({t:'go',x:t.id,s});undo({t:'nap',x:t.id})};h.append(el('span','',t.title));if(!over)h.append(el('span','num',`${g.at}/${g.n}`));h.ariaExpanded=openId==t.id;
+    h.onclick=()=>{openId=openId==t.id?'':t.id;opened=performance.now();draw()};const w=el('div','w');if(tasks.length>1&&!over)w.append(grab(li,t.id,n));w.append(h);if(over){const b=el('button','redo',t.c>=0?clockOf(t.c):'重来');b.onclick=()=>{if(!(t.c>=0))return redo(t.steps[0].s);openId=t.id;opened=performance.now();setClock(t)};w.append(b)}li.append(w,ribbon(t,g));
     if(openId==t.id){const ol=el('ol');ol.dataset.id=t.id+t.i;let g='';
       t.steps.forEach((x,k)=>{if(x.p&&x.p!=g){const r=el('li','g'),q=el('button','',x.px);q.onclick=()=>op({t:'join',x:t.id,s:x.p});r.append(q);ol.append(r)} // 点原来那一步：不要拆出来的几小步了，并回去
         g=x.p||'';
-        const r=el('li',(x.s==frozen?.s?'n cut':k==t.i?'n':x.d?'d':'')+(x.p?' s':'')),q=el('button');q.append(el('span','',x.x));const here=!n&&k==t.i&&!paused;if(here)q.title='拆小';q.onclick=()=>{if(frozen)return;if(here)return smaller();const a=tasks[0],c=a.steps[a.i],back={t:'go',x:a.id,s:c.s},off=paused?[{t:'pause',v:true}]:[];op({t:'go',x:t.id,s:x.s});x.s==c.s?undo():undo(...(x.d?[{t:'done',s:x.s}]:[]),back,...off)};r.append(q);ol.append(r)}); // 点哪一步就改做哪一步；点做过的就退回去；点现在这一步就把它拆小
+        const r=el('li',(over?t.c>=0?'':'d':x.s==frozen?.s?'n cut':k==t.i?'n':x.d?'d':'')+(x.p?' s':'')),q=el('button');q.append(el('span','',x.x));const here=!over&&!n&&k==t.i&&!paused;if(here)q.title='拆小';q.onclick=()=>{if(frozen)return;if(here)return smaller();if(over)return redo(x.s);const a=tasks[0],c=a.steps[a.i],back={t:'go',x:a.id,s:c.s},off=paused?[{t:'pause',v:true}]:[];op({t:'go',x:t.id,s:x.s});x.s==c.s?undo():undo(...(x.d?[{t:'done',s:x.s}]:[]),back,...off)};r.append(q);ol.append(r)}); // 点哪一步就改做哪一步；点做过的就退回去；点现在这一步就把它拆小
       const o=el('div','o');
-      o.append(icon('del','废止',()=>{op({t:'del',x:t.id});undo({t:'undo',x:t.id,gone:{task:t,at:n}})}));li.append(ol,o)}
+      o.append(icon('del','废止',()=>{op({t:'del',x:t.id});undo({t:'undo',x:t.id,gone:{task:t,at:over?-1:n}})}));
+      const e=el('button','pin','固定'),c=el('button','pin','固定时间'),on=t.c>=0;e.ariaPressed=!!t.e;e.onclick=()=>op({t:'pin',x:t.id,v:!t.e});c.ariaPressed=on;c.onclick=()=>on?op({t:'clock',x:t.id,c:-1}):setClock(t);
+      const w=timing==t.id?timer:on?el('button','at',clockOf(t.c)):'';if(on&&w!=timer)w.onclick=()=>setClock(t);o.prepend(e,c,w);li.append(ol,o)}
     return li})));
   if(!dragging){const now=performance.now();for(const l of $('list').children){const id=l.dataset.id,y=tops.get(id);if(!born.has(id))born.set(id,booted?now:0);
       play(l,[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],520,born.get(id),'steps(16)');
@@ -374,19 +382,33 @@ async function act(o,quiet){tell('');const m={id:newId(),...o};try{await send(m)
 async function op(...l){if(l[0].t!='done')frozen=null;const ms=l.map(o=>({id:newId(),at:Date.now(),...o}));pend.push(...ms);view();draw(); // 几个一起时，屏上一次变完，再按先后一个个发
   try{for(const m of ms)await act({...m,gone:undefined},true);return true}catch(e){pend=pend.filter(p=>!ms.includes(p));view();draw();tell(e.message,1)}}
 /** 和手表上 Tasks.java 里同名的操作做一样的事 */
+/** 固定的任务带 e：做完不消失，步骤全部重置后放进 rest，排在列表最下面；点“重来”回到最前面，从第一步再做 */
+const again=t=>{for(const x of t.steps)delete x.d;t.i=0;delete t.did;return t};
+// ---- 固定时间的任务：带 c（几点，从 0 点起的分钟数）和 due（下一次到点的时刻）。没到点时放在 rest，到点自己回来。规则和手表上 Tasks.java 一样 ----
+const clockOf=c=>`${c/60|0}:${String(c%60).padStart(2,'0')}`;
+/** after 以后第一次到 c 点是什么时刻 */
+const nextAt=(c,after)=>{const d=new Date(after);d.setHours(c/60|0,c%60,0,0);if(d<=after)d.setDate(d.getDate()+1);return +d};
+/** 固定和固定时间只留一个 */
+const keepAs=(t,e,c,at)=>{delete t.e;delete t.c;delete t.due;if(e)t.e=1;if(c>=0){t.c=c;t.due=nextAt(c,at)}};
+const rings=(b,now)=>[...b.tasks,...(b.rest||[])].filter(t=>t.due<=now);
+/** 到点的任务回到最前面，从第一步做起；半小时内还在做别的，就排在它后面 */
+function ring(b,now){const hit=rings(b,now).sort((x,y)=>x.due-y.due);for(const t of hit){t.due=nextAt(t.c,now);if(!(now-t.did<=144e5))again(t);b.rest=(b.rest||[]).filter(y=>y!=t);b.tasks=b.tasks.filter(y=>y!=t);b.tasks.splice(now-b.tasks[0]?.did<18e5?1:0,0,t)}return hit.length>0}
 const OPS={
-  done(b,o){const t=b.tasks[0],x=t&&t.steps[t.i];if(!x||x.s!=o.s)return;const was=structuredClone(t);x.d=true;fateTrack(b,o.at||Date.now());grace(b,1);
-    const g=t.steps.findIndex(y=>!y.d&&grp(y)==grp(x)),n=t.steps.findIndex((y,j)=>j>t.i&&!y.d),k=g>=0?g:n>=0?n:t.steps.findIndex(y=>!y.d);if(k<0){b.tasks.shift();b.gone={task:was,at:0,done:true}}else t.i=k}, // 先做完同一步拆出来的其他小步，再接着往后做，后面都做完了才回头补前面没做的
+  pin(b,o){const t=b.tasks.find(t=>t.id==o.x);if(t)return keepAs(t,o.v);const k=(b.rest||[]).findIndex(t=>t.id==o.x);if(k<0)return;keepAs(b.rest[k],o.v);if(!o.v)b.tasks.push(...b.rest.splice(k,1))}, // 固定，或取消固定
+  clock(b,o){const at=o.at||Date.now(),r=b.rest??=[],z=r.findIndex(t=>t.id==o.x),k=b.tasks.findIndex(t=>t.id==o.x),t=r[z]||b.tasks[k];if(!t)return;keepAs(t,0,o.c,at);if(z>=0){if(o.c<0)b.tasks.push(...r.splice(z,1))}else if(o.c>=0&&!t.did&&!prog(t).done)r.push(...b.tasks.splice(k,1))}, // 定在每天几点，-1 是取消；还没动手的先放到下面，等到点
+  nap(b,o){const k=b.tasks.findIndex(t=>t.id==o.x);if(k>=0)(b.rest??=[]).push(again(b.tasks.splice(k,1)[0]))}, // 撤回“重来”：放回做完的那些里
+  done(b,o){const t=b.tasks[0],x=t&&t.steps[t.i];if(!x||x.s!=o.s)return;const was=structuredClone(t);x.d=true;t.did=o.at||Date.now();fateTrack(b,o.at||Date.now());grace(b,1);
+    const g=t.steps.findIndex(y=>!y.d&&grp(y)==grp(x)),n=t.steps.findIndex((y,j)=>j>t.i&&!y.d),k=g>=0?g:n>=0?n:t.steps.findIndex(y=>!y.d);if(k<0){b.tasks.shift();b.gone={task:was,at:0,done:true};if(t.e||t.c>=0){if(t.due-t.did<216e5)t.due=nextAt(t.c,t.due);(b.rest??=[]).push(again(t))}}else t.i=k}, // 先做完同一步拆出来的其他小步，再接着往后做，后面都做完了才回头补前面没做的
   first(b,o){b.paused=false;const k=b.tasks.findIndex(t=>t.id==o.x);if(k>0)b.tasks.unshift(...b.tasks.splice(k,1))},
   move(b,o){const k=b.tasks.findIndex(t=>t.id==o.x),h=b.tasks[0];if(k<0)return;b.tasks.splice(o.to,0,...b.tasks.splice(k,1));if(b.tasks[0]!=h)b.paused=false},
-  del(b,o){const k=b.tasks.findIndex(t=>t.id==o.x);if(k>=0)b.gone={task:b.tasks.splice(k,1)[0],at:k}},
-  undo(b,o){const g=o.gone||b.gone;if(!g||g.task.id!=o.x||b.tasks.some(t=>t.id==o.x))return;b.tasks.splice(g.at,0,g.task);if(g.done)grace(b,-1);b.gone=null},
+  del(b,o){const k=b.tasks.findIndex(t=>t.id==o.x);if(k>=0)b.gone={task:b.tasks.splice(k,1)[0],at:k};else{const z=(b.rest||[]).findIndex(t=>t.id==o.x);if(z>=0)b.gone={task:b.rest.splice(z,1)[0],at:-1}}},
+  undo(b,o){const g=o.gone||b.gone;if(!g||g.task.id!=o.x||b.tasks.some(t=>t.id==o.x))return;b.rest=(b.rest||[]).filter(t=>t.id!=o.x);if(g.at<0)b.rest.push(g.task);else b.tasks.splice(g.at,0,g.task);if(g.done)grace(b,-1);b.gone=null},
   join(b,o){const t=b.tasks.find(t=>t.id==o.x),l=t?t.steps.filter(x=>x.p==o.s):[];if(!l.length)return;t.i=t.steps.indexOf(l[0]);
     t.steps.splice(t.i,l.length,{s:o.s,x:l[0].px,m:l[0].pm||l.reduce((n,x)=>n+x.m,0)});OPS.first(b,o)},
   pause(b,o){b.paused=o.v},
   time(b,o){const t=b.tasks.find(t=>t.id==o.x),c=t?.steps.find(x=>x.s==o.s);if(!c)return;const same=x=>x.x.replace(/\d+/g,'');for(const x of t.steps)if(!x.d&&same(x)==same(c))x.m=o.m}, // 第 7 题改成 20 分钟，后面几题也跟着改
   set(b,o){b.set={...b.set,[o.k]:o.v}},
-  go(b,o){const t=b.tasks.find(t=>t.id==o.x),k=t?t.steps.findIndex(x=>x.s==o.s):-1;if(k<0)return;if(t.steps[k].d)grace(b,-1);delete t.steps[k].d;t.i=k;OPS.first(b,o)}};
+  go(b,o){const z=(b.rest||[]).findIndex(t=>t.id==o.x);if(z>=0)b.tasks.push(...b.rest.splice(z,1));const t=b.tasks.find(t=>t.id==o.x),k=t?t.steps.findIndex(x=>x.s==o.s):-1;if(k<0)return;if(t.steps[k].d)grace(b,-1);delete t.steps[k].d;t.i=k;OPS.first(b,o)}};
 /** 旧版存的任务没有 d（做完了）：i 前面的都算做完。旧版还会把序号写死：第8份：做完第7题 → 做完第8题 */
 const fresh=l=>{for(const t of l)for(const x of t.steps)x.x=x.x.replace(/^第(\d+)份：(.*?)第\s*\d+/,'$2第$1');for(const t of l)if(!t.v){t.v=2;t.steps.forEach((x,k)=>{if(k<t.i)x.d=true})}return l};
 // ---- 加护：和手表上 Tasks.java 的规则一样 ----
@@ -406,7 +428,7 @@ function drawFate(){const f=fate,now=(frozen?.l||tasks)[0];$('name').textContent
       if(first)e.textContent=x(f.g);else{const n=document.createTextNode('');e.replaceChildren(n);settle(n,x(f.g),700,()=>n.isConnected)}}}
   petals.grow(seenG||0);
   const all=span({tasks}),rest=f.step?(f.r||f.at)+all-Date.now():0,left=rest/all,u=$('fuse'),s=Math.max(0,Math.ceil(rest/1000));$('clock').hidden=!f.step;$('clock').classList.toggle('late',rest<=0);$('time').textContent=`${s/60|0}:${String(s%60).padStart(2,'0')}`;u.hidden=!(left>0);u.style.width=`calc((100% - 4px)*${Math.max(0,Math.min(1,(rest-1000)/all)).toFixed(4)})`;u.classList.toggle('near',left<1/6)}
-setInterval(()=>{if(document.hidden)return;const f=fate;if(f?.g>0&&f.step&&!frozen&&Date.now()>=f.r+span({tasks})){view();draw()}else drawFate()},1000); // 走完了：减 1 层，重新倒计时
+setInterval(()=>{if(document.hidden)return;const f=fate;if(!frozen&&rings({tasks,rest},Date.now()).length||f?.g>0&&f.step&&!frozen&&Date.now()>=f.r+span({tasks})){view();draw()}else drawFate()},1000); // 走完了：减 1 层，重新倒计时
 /** 改这一步的时间：5 分钟以内一次 1 分钟，30 分钟以内一次 5 分钟，再往上一次 10 分钟 */
 {const next=(m,by)=>{const g=by>0?(m<5?1:m<30?5:10):(m<=5?1:m<=30?5:10);return Math.max(1,Math.min(180,by>0?(Math.floor(m/g)+1)*g:(Math.ceil(m/g)-1)*g))};let shut;
   const open=v=>{$('less').hidden=$('more').hidden=!v;clearTimeout(shut);if(v)shut=setTimeout(open,6000)},turn=by=>{const t=tasks[0],c=cur();if(!c)return;open(1);op({t:'time',x:t.id,s:c.s,m:next(c.m,by)})};
@@ -453,7 +475,7 @@ let undoT;
 /** 做完一步、换一步、拆小、废止以后，20 秒内可以撤回。o 是撤回时要做的操作，可以有几个 */
 function undo(...o){const b=$('undo');clearTimeout(undoT);b.hidden=!o[0];if(!o[0])return;b.onclick=()=>{undo();fin='';op(...o)};undoT=setTimeout(()=>undo(),20000)}
 /** 屏上看到的 = 手表最后一次发来的，加上之后各端做的操作。倒计时和加护也在这里算，规则和手表一样，所以手表没开时照样走 */
-function view(){const b=structuredClone(base);pend.forEach(o=>{fateLate(b,o.at);OPS[o.t](b,o);fateTrack(b,o.at)});fateLate(b,Date.now());fate=b.fate||null;tasks=b.tasks;paused=b.paused;sets=b.set;if(drawn&&drawn!=fine())drawFine();if($('dlg').open)drawSets();
+function view(){const b=structuredClone(base);pend.forEach(o=>{ring(b,o.at);fateLate(b,o.at);OPS[o.t](b,o);fateTrack(b,o.at)});ring(b,Date.now());fateLate(b,Date.now());fate=b.fate||null;tasks=b.tasks;rest=b.rest||[];paused=b.paused;sets=b.set;if(drawn&&drawn!=fine())drawFine();if($('dlg').open)drawSets();
   if(!TRY&&sets&&'fine' in sets&&!mem.get('fineSent')){mem.set('fineSent',1);const k=FINE.indexOf(mem.get('fine'));if(k>=0&&k!=sets.fine)setTimeout(()=>op({t:'set',k:'fine',v:k}))}} // 手表刚换新版：把这个浏览器以前选的粗细交给它
 function plan(){const x=$('in').value.trim();if(!x){$('in').focus();return}
   if(!mem.get('llm')){openCfg(true);after=plan;return}
@@ -516,8 +538,8 @@ async function handle(m){
     if(m.t=='tasks'){if(m.ack){acked.add(m.ack);const o=pend.find(o=>o.id==m.ack);pend=pend.filter(x=>x!=o);
         if(o&&!m.fate&&m.rev>=base.rev){base.fate??=noFate();fateLate(base,o.at);OPS[o.t](base,o);fateTrack(base,o.at);m.mine=true}} // 手表是旧版，不发倒计时和加护：把它照做的这条操作算进来if(m.rev<base.rev)return;
       const p=parts.rev==m.rev?parts:(parts={rev:m.rev,a:[]});p.a[m.k]=m.z??m.a;
-      if(p.a.filter(Boolean).length==m.n){const t=m.z?await unzip(p.a.join('')):p.a.flat();turn((l,o,c)=>{const was=base.fate||noFate();
-        base={tasks:fresh(t),rev:m.rev,paused:m.pause,set:m.set,fate:m.fate||was};if(!m.z)pend=[]; // 很旧的手表版本，不会说做了哪一条
+      if(p.a.filter(Boolean).length==m.n){const got=m.z?await unzip(p.a.join('')):p.a.flat(),t=got.a||got;turn((l,o,c)=>{const was=base.fate||noFate();
+        base={tasks:fresh(t),rest:got.rest||m.rest||[],rev:m.rev,paused:m.pause,set:m.set,fate:m.fate||was};if(!m.z)pend=[]; // 很旧的手表版本，不会说做了哪一条
         if(!m.fate){const n=o&&t.find(t=>t.id==o.id);if(!m.mine&&c&&(n?prev(n,c):!pend.length&&lastOne(o)))grace(base,1);fateTrack(base,m.time||Date.now())}})}return} // 手表是旧版、不发倒计时和加护：这里自己算
     if(m.t=='wait'){if(!m.s?wait:!wait&&cur()?.s==m.s&&Date.now()-m.time<2e5){const id=wait=m.s?m.id:'';draw();if(id)setTimeout(()=>{if(wait==id){wait='';draw()}},2e5)}return} // 手表上点了拆小，或不拆了
     if(m.t!='st')return;
@@ -567,7 +589,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&key){list
   topic='px'+[...await sha('topic:'+secret)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,32);
   key=await crypto.subtle.importKey('raw',await sha('enc:'+secret),'AES-GCM',false,['encrypt','decrypt'])}
   const b=mem.get('mem');if(b){memory=b.memory;mrev=b.mrev}
-  const m=mem.get('tasks');if(m&&m.tasks){base={tasks:fresh(m.tasks),rev:m.rev,paused:m.paused,set:m.set,fate:m.fate};pend=(m.pend||[]).filter(o=>OPS[o.t]&&Date.now()-o.at<432e5);view()}
+  const m=mem.get('tasks');if(m&&m.tasks){base={tasks:fresh(m.tasks),rest:m.rest||[],rev:m.rev,paused:m.paused,set:m.set,fate:m.fate};pend=(m.pend||[]).filter(o=>OPS[o.t]&&Date.now()-o.at<432e5);view()}
   plans=mem.get('plans',[])||[];
   $('app').hidden=false;draw();loom.start();booted=true;listen();hello();if(matchMedia('(pointer:fine)').matches)$('in').focus()})();
 addEventListener('hashchange',()=>location.reload());

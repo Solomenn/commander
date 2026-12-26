@@ -31,6 +31,8 @@ final class Llm {
             int[] g = Tasks.marks(a.getJSONObject(k));
             have.append(a.getJSONObject(k).optString("title")).append("，做完 ").append(Tasks.count(g)).append('/').append(g.length).append('\n');
         }
+        JSONArray r = Tasks.rest(st);
+        for (int k = 0; k < r.length(); k++) have.append(r.getJSONObject(k).optString("title")).append("，固定的，上一遍做完了\n");
         return json(st.p, prompt(st, "plan"), memory(st) + "任务表里已经有的：\n" + (have.length() == 0 ? "（空）\n" : have) + "\n现在是" + now + "。他写的话：\n" + what
             + (asked ? "\n\n你已经问过了，“答：”后面是他的回答。不要再问，按已有的信息拆。" : ""), "tasks", !asked, "high");
     }

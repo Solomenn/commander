@@ -48,7 +48,19 @@ public final class Main extends Activity {
     private String draft = "";                               // 写到一半退出来的那件事，下次打开接着写
 
     /** 打开输入框，用手表自己的输入法写。ask 是 LLM 的提问，新写一件事时是空的；写好后交给 done */
-    void write(String ask, java.util.function.Consumer<String> done) {
+    void write(String ask, java.util.function.Consumer<String> done) { write(ask, ask.isEmpty() ? "纺织" : "答", "_", done); }
+
+    /** 问几点。7:30、730、7 点半、7 都认；认不出来就再问 */
+    void clock(String was, java.util.function.IntConsumer done) {
+        write("几点", "定", was, x -> {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,2}?)(?:\\D*(\\d{2}))?\\D*").matcher(x.replace("半", "30"));
+            int h = m.matches() ? Integer.parseInt(m.group(1)) : 99, n = h < 99 && m.group(2) != null ? Integer.parseInt(m.group(2)) : 0;
+            if (x.matches("\\d{2}")) { h = Integer.parseInt(x); n = 0; }
+            if (h > 23 || n > 59) clock(was, done); else done.accept(h * 60 + n);
+        });
+    }
+
+    private void write(String ask, String say, String hint, java.util.function.Consumer<String> done) {
         float u = getResources().getDisplayMetrics().widthPixels / 466f;
         Typeface pixel = Typeface.createFromAsset(getAssets(), "pixel.otf");
         Dialog d = new Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
@@ -62,16 +74,16 @@ public final class Main extends Activity {
         q.setVisibility(ask.isEmpty() ? View.GONE : View.VISIBLE);
         EditText e = new EditText(this);
         e.setMaxLines(4);
-        e.setHint("_");
+        e.setHint(hint);
         boolean[] sent = {false};
         if (ask.isEmpty()) { e.setText(draft); e.setSelection(e.length()); }
         d.setOnDismissListener(x -> { if (ask.isEmpty()) draft = sent[0] ? "" : e.getText().toString(); });
         e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(ask.isEmpty() ? 600 : 200)});
-        e.setInputType(InputType.TYPE_CLASS_TEXT);
+        e.setInputType(say.equals("定") ? InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME : InputType.TYPE_CLASS_TEXT);
         e.setHorizontallyScrolling(false);
         e.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         TextView ok = new TextView(this);
-        ok.setText(ask.isEmpty() ? "纺织" : "答");
+        ok.setText(say);
         ok.setGravity(Gravity.CENTER);
         ok.setPadding(Math.round(50 * u), Math.round(20 * u), Math.round(50 * u), Math.round(20 * u));
         for (TextView t : new TextView[]{q, e, ok}) { t.setTypeface(pixel); t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 36 * u); t.setTextColor(t == q ? 0xFF7DF0F5 : 0xFFD6FFFF); t.setHintTextColor(0xFF4FA9B6); }

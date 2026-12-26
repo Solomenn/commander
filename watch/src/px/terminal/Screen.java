@@ -354,7 +354,7 @@ final class Screen extends View {
             begin(m.optString("x"));
         } else if (now != null) {
             Tasks.open(st, now);
-            Link.act(getContext(), "wake", "");               // 从现在开始算这一步的时间
+            Link.act(getContext(), "sync", "");               // 从现在开始算这一步的时间
             show(now);
         } else { mode = IDLE; refresh(); }
     }

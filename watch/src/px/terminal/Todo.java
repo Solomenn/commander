@@ -12,13 +12,15 @@ import java.util.ArrayList;
  *   拖动   按着左边的横条，或在任务上按住一会儿，上下拖
  *   点任务 展开全部步骤，再点收起
  *   点一步 改做这一步，回到终端；点现在这一步，让 LLM 拆小；拆小时再点一下，不拆了
+ *   固定   点亮后做完不消失，变暗留在最下面；点右边的“重来”，回到最前面从第一步再做
+ *   固定时间   和固定二选一：点了写几点，每天到点自己回到最前面；没到点时在最下面，右边是几点，点它就改
  *   ×      废止这个任务
  *   纺织   写一件事，LLM 拆成步骤；它的提问，点一下就能答；没拆成的，点一下再纺织一次；点右边的 ×，不要这件事了
  * 换了一步或废止以后，最上面出现撤回；过了 20 秒，离开这一页或列表变了才去掉，不在眼前突然跳走。
  */
 final class Todo extends Page {
     private static final int UNDO = 20000;
-    private static final char TASK = 't', STEP = 's', GROUP = 'g', KILL = 'x', BACK = 'u', FAIL = 'f', NEW = 'n', PLAN = 'p';
+    private static final char TASK = 't', STEP = 's', GROUP = 'g', PIN = 'k', KILL = 'x', BACK = 'u', FAIL = 'f', NEW = 'n', PLAN = 'p';
 
     private static final class Row {
         char kind;
@@ -32,7 +34,8 @@ final class Todo extends Page {
     private interface Job { void run() throws Exception; }
 
     private final ArrayList<Row> rows = new ArrayList<>();
-    private JSONArray all = new JSONArray();
+    private JSONArray all = new JSONArray();                  // 前 live 个是要做的，后面的是做完的固定任务
+    private int live;
     private ArrayList<Link.Plan> plans = new ArrayList<>();
     private String made = "", open = "", fail = "";           // made：rows 是按什么情况排出来的；open：展开的是哪个任务
     private Row down;                                         // 手指按着的一行
@@ -97,6 +100,9 @@ final class Todo extends Page {
     private void fill() {
         rows.clear();
         all = Tasks.all(st);
+        live = all.length();
+        JSONArray z = Tasks.rest(st);
+        for (int k = 0; k < z.length(); k++) all.put(z.opt(k));
         if (from < 0) {
             add(NEW, -1, -1, one("+ 纺织"), left(), 30);
             plans = new ArrayList<>(Link.plans);
@@ -115,10 +121,11 @@ final class Todo extends Page {
         for (int k = 0; k < all.length(); k++) {
             JSONObject t = all.optJSONObject(k);
             int[] g = Tasks.marks(t);
-            String n = Tasks.at(g) + "/" + g.length;
-            Row r = add(TASK, k, -1, wrap(t.optString("title"), right() - left() - wide(n, 24) - 14 * unit(), 2), left(), 44);
+            boolean wait = k >= live && t.has("c");           // 等着到点的
+            String n = k < live ? Tasks.at(g) + "/" + g.length : wait ? Tasks.clock(t.optInt("c")) : "重来";
+            Row r = add(TASK, k, -1, wrap(t.optString("title"), right() - left() - wide(n, k < live ? 24 : 36) - 14 * unit(), 2), left(), 44);
             r.count = n;
-            r.part = g.length == 0 ? 0 : Tasks.count(g) / (float) g.length;
+            r.part = wait ? 0 : k >= live ? 1 : g.length == 0 ? 0 : Tasks.count(g) / (float) g.length;
             if (!t.optString("id").equals(open) || from >= 0) continue;
             JSONArray s = t.optJSONArray("steps");
             String group = "";
@@ -130,7 +137,8 @@ final class Todo extends Page {
                 float in = left() + (q.isEmpty() ? 0 : 26 * unit());
                 add(STEP, k, i, wrap(x.optString("x"), right() - in, 9), in, 20);
             }
-            add(KILL, k, -1, one("×"), left(), 26);
+            add(PIN, k, -1, one("固定"), left(), 26);
+            add(KILL, k, -1, one("固定时间"), left(), 26);
         }
     }
 
@@ -144,7 +152,7 @@ final class Todo extends Page {
     @Override void press(float x, float y) {
         fail = "";
         down = at(y);
-        grip = down != null && down.kind == TASK && x < left() && all.length() > 1;
+        grip = down != null && down.kind == TASK && x < left() && down.task < live && live > 1;
         v.invalidate();
     }
     @Override void release() { down = null; grip = false; v.invalidate(); }
@@ -168,7 +176,14 @@ final class Todo extends Page {
             }
             JSONObject t = all.getJSONObject(r.task);
             String id = t.optString("id");
+            if (r.kind == TASK && r.task >= live && x > right() - wide("重来", 36) - 20 * unit()) { if (t.has("c")) ask(id, t); else again(id, t.getJSONArray("steps").getJSONObject(0).optString("s")); return; }
             if (r.kind == TASK) { open = open.equals(id) ? "" : id; made = ""; scroll(0); return; }
+            if (r.kind == PIN) { Tasks.pin(st, id, !t.has("e")); v.changed(false); return; }                  // 点亮后做完不消失
+            if (r.kind == KILL && x < right() - 56 * unit()) {
+                if (!t.has("c") || x > left() + wide("固定时间", 36) + 8 * unit()) ask(id, t);       // 还没定，或点的是几点：写几点
+                else { Tasks.clock(st, id, -1); v.changed(false); }
+                return;
+            }
             if (r.kind == KILL) {
                 Tasks.remove(st, id);
                 later(() -> Tasks.undo(st, id));
@@ -179,6 +194,7 @@ final class Todo extends Page {
             JSONObject s = t.getJSONArray("steps").getJSONObject(r.step), now = Tasks.step(st);
             if (r.kind == GROUP) { Tasks.join(st, id, s.optString("p")); v.changed(false); scroll(0); return; }
             String step = s.optString("s");
+            if (r.task >= live) { again(id, step); return; }
             if (r.task == 0 && now != null && now.optString("s").equals(step)) {                    // 现在这一步
                 Link.act(v.getContext(), Link.splitting.equals(step) ? "unsplit" : "split", step);
                 return;
@@ -195,6 +211,17 @@ final class Todo extends Page {
         } catch (Exception ignored) { }
     }
 
+    private void ask(String id, JSONObject t) {
+        ((Main) v.getContext()).clock(Tasks.clock(t.optInt("c", 450)), c -> { try { Tasks.clock(st, id, c); v.changed(false); } catch (Exception ignored) { } });
+    }
+
+    /** 做完的固定任务重来：回到最前面，从 step 这一步做起 */
+    private void again(String id, String step) throws Exception {
+        Tasks.go(st, id, step);
+        later(() -> Tasks.nap(st, id));
+        v.changed(true);
+    }
+
     private void later(Job j) {
         undo = j;
         undoAt = SystemClock.uptimeMillis();
@@ -208,7 +235,7 @@ final class Todo extends Page {
     @Override boolean dragging() { return from >= 0; }
 
     @Override boolean grab(float y) {
-        if (down == null || down.kind != TASK || all.length() < 2) return false;
+        if (down == null || down.kind != TASK || down.task >= live || live < 2) return false;
         from = to = down.task;
         build();                                              // 拖的时候展开的步骤先收起
         Row r = task(from);
@@ -229,7 +256,7 @@ final class Todo extends Page {
         if (y > v.getHeight() - edge) scroll = Math.max(0, Math.min(Math.max(0, top() + total() - v.getHeight() * .83f), scroll + 8 * unit()));
         float mid = dragY + hold + scroll - top();
         int n = 0;
-        for (Row r : rows) if (r.kind == TASK && r.task != from && mid > r.y + r.h / 2) n++;
+        for (Row r : rows) if (r.kind == TASK && r.task < live && r.task != from && mid > r.y + r.h / 2) n++;
         if (n != to) v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         to = n;
         v.invalidate();
@@ -268,10 +295,10 @@ final class Todo extends Page {
     private void row(Canvas c, Row r, float y, boolean on) {
         float u = unit(), base = y + 36 * u;
         if (r.kind == TASK) {
-            boolean first = r.task == 0;
-            if (all.length() > 1) grip(c, v.getWidth() * .125f, y + 23 * u, on ? INK : 0xFF4C5B70);
-            for (int k = 0; k < r.lines.size(); k++) put(c, r.lines.get(k), r.left, base + k * line(), 36, first ? 0xFFF2F7FC : MUTE, on);
-            put(c, r.count, right() - wide(r.count, 24), base, 24, first ? GOLD : 0xFFA08A55, false);
+            boolean first = r.task == 0 && live > 0, over = r.task >= live;
+            if (r.task < live && live > 1) grip(c, v.getWidth() * .125f, y + 23 * u, on ? INK : 0xFF4C5B70);
+            for (int k = 0; k < r.lines.size(); k++) put(c, r.lines.get(k), r.left, base + k * line(), 36, first ? 0xFFF2F7FC : over ? 0xFF6A788A : MUTE, on);
+            put(c, r.count, right() - wide(r.count, over ? 36 : 24), base, over ? 36 : 24, first || over ? GOLD : 0xFFA08A55, false);
             ribbon(c, r.left, y + r.lines.size() * line() + 12 * u, right() - r.left, r.part, first);
             return;
         }
@@ -289,9 +316,14 @@ final class Todo extends Page {
             return;
         }
         if (r.kind == FAIL) { for (int k = 0; k < r.lines.size(); k++) put(c, r.lines.get(k), r.left, base + k * line(), 36, RED, false); return; }
-        if (r.kind == KILL) { cross(c, right() - 14 * u, y + 34 * u, on ? INK : MUTE); return; }
+        if (r.kind == PIN) { put(c, r.lines.get(0), r.left, base, 36, all.optJSONObject(r.task).has("e") ? GOLD : MUTE, on); return; }
+        if (r.kind == KILL) {
+            JSONObject t = all.optJSONObject(r.task);
+            put(c, r.lines.get(0), r.left, base, 36, t.has("c") ? GOLD : MUTE, on);
+            if (t.has("c")) put(c, Tasks.clock(t.optInt("c")), r.left + wide("固定时间", 36) + 16 * u, base, 36, INK, on);
+            cross(c, right() - 14 * u, y + 34 * u, on ? INK : MUTE); return; }
         JSONObject t = all.optJSONObject(r.task), s = t.optJSONArray("steps").optJSONObject(r.step);
-        boolean now = r.kind == STEP && r.step == t.optInt("i"), done = r.kind == STEP && !now && s.optBoolean("d");
+        boolean now = r.kind == STEP && r.task < live && r.step == t.optInt("i"), done = r.kind == STEP && !now && (r.task >= live && !t.has("c") || s.optBoolean("d"));
         boolean busy = now && r.task == 0 && Link.splitting.equals(s.optString("s"));
         int color = r.kind == GROUP ? 0xFFDCE5EE : now ? CYAN : done ? 0xFF6A788A : MUTE;
         for (int k = 0; k < r.lines.size(); k++) {

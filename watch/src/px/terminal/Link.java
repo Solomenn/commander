@@ -51,6 +51,7 @@ public final class Link extends Service {
                 JSONArray keep = o.optJSONArray("remember");
                 for (int k = 0; keep != null && k < keep.length() && k < 5; k++) st.learn(keep.optString(k));
                 Tasks.add(st, got);
+                plans.remove(plan(id));                       // 任务已经在表里了，“正在编织”那一行去掉
                 state(id, "ok", "");
                 sync();
                 JSONObject is = Tasks.head(st);
@@ -133,9 +134,9 @@ public final class Link extends Service {
         Plan mine = what.equals("plan") ? plan(step) : null;
         if (mine != null) { tell("plan", mine.say, mine); think(mine.id, mine.say); }
         if (what.equals("unsplit") && splitting.equals(step)) { dropped.add(splitId); splitting = ""; waiting("", ""); changed.run(); }
-        int late = Tasks.late(st);
-        if (late > 0) sync();
-        if (Tasks.nudge(st)) announce();
+        int ring = Tasks.ring(st), late = Tasks.late(st);
+        if (late > 0 || ring > 0) { sync(); changed.run(); }
+        if (Tasks.nudge(st) || ring == 2) announce();
         else if (late == 2 && st.set("nud") > 0) buzz(this, 0, 120, 90, 120);   // 倒计时走完：短震两下
         alarm();
         if (loop == null) { loop = new Thread(this::run, "link"); loop.start(); }
@@ -149,6 +150,8 @@ public final class Link extends Service {
         PendingIntent pi = PendingIntent.getBroadcast(this, 1, new Intent(this, Wake.class).setAction("nudge"), 0);
         long at = Tasks.step(st) == null ? 0 : Tasks.nudgeAt(st), k = Tasks.dueAt(st);
         if (k > 0 && (at == 0 || k < at)) at = k;             // 提醒和倒计时，哪个先到先为哪个醒
+        k = Tasks.ringAt(st);
+        if (k > 0 && (at == 0 || k < at)) at = k;             // 固定时间的任务到点
         if (at == 0) am.cancel(pi); else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
     }
 
@@ -284,6 +287,9 @@ public final class Link extends Service {
                 case "time": Tasks.time(st, x, m.optString("s"), m.optInt("m", 5)); sync(id); break;
                 case "go": Tasks.go(st, x, m.optString("s")); sync(id); announce(); break;
                 case "del": Tasks.remove(st, x); sync(id); break;
+                case "clock": Tasks.clock(st, x, m.optInt("c", -1)); sync(id); break;
+                case "pin": Tasks.pin(st, x, m.optBoolean("v")); sync(id); break;
+                case "nap": Tasks.nap(st, x); sync(id); break;
                 case "mem":                                            // 改好的记忆，分成 n 份，收齐了才换
                     if (!m.optString("g").equals(memId)) { memId = m.optString("g"); memIn.clear(); }
                     memIn.put(m.optInt("k"), x);
