@@ -273,8 +273,9 @@ let clearing=0; // 显示 _CLEAR_ 到什么时候
 let fin=''; // 整件事做完的那句话，显示完 _CLEAR_ 后出现几秒
 /** 点了 CLEAR：任务的字逐字变成乱码 → 换成 _CLEAR_，就写在任务第一行的原位，两边的下划线不动，中间从乱码里逐字定住，屏上别的东西都不动 → 停一下，再逐字变成乱码，下一条接着出来 */
 const CLEAR=2000,OUT=380;
+let doneS=''; // 最近完成的是哪一步
 let frozen=null; // 屏上还是 _CLEAR_ 时，列表停在刚做完的那一步，把它划掉；下一条出来了再一起换
-function clear(done,l,s){frozen={l,s};loom.stir(.7);snd.clear();$('stepActs').classList.add('keep');fx.set('quiet');
+function clear(done,l,s){frozen={l,s};doneS=s;loom.stir(.7);snd.clear();$('stepActs').classList.add('keep');fx.set('quiet');
   clearing=Date.now()+CLEAR;shown='clear';const me=++run,X='_CLEAR_',old=$('txt');$('stepActs').hidden=true;setTimeout(draw,CLEAR+20);
   if(old){old.querySelector('i')?.remove();unsettle(old.firstChild,OUT)}
   setTimeout(()=>{if(me!=run)return;const p=old||el('p'),n=document.createTextNode('');p.style.minHeight=p.offsetHeight+'px';p.id='txt';p.ariaLabel=X;p.replaceChildren('_',n,'_');if(!old)$('view').replaceChildren(p);hit();settle(n,X.slice(1,-1),800);if(!still)setTimeout(()=>me==run&&unsettle(n,280),CLEAR-OUT-300)},still||!old?0:OUT);
@@ -567,7 +568,9 @@ function peer(m){const old=Date.now()-m.time;
   else if(m.t=='cfg')peerCfg=m.id}
 const acked=new Set(); // 手表已经照做的操作
 /** 任务表变了（手表发来新的，或另一个网页做了操作）：重算，做完的那一步先显示 _CLEAR_ 再换 */
-function turn(change){const l=tasks,o=l[0],c=cur();change(l,o,c);view();const n=o&&tasks.find(t=>t.id==o.id),k=c&&cur();
+function turn(change){const l=tasks,o=l[0],c=cur();change(l,o,c);view();
+  if(tasks.some(t=>t.steps.some(x=>x.s==doneS&&!x.d))){doneS='';fin='';frozen=null;unclear()} // 刚完成的那一步又不算完成了（例如手表上改成拆小）：马上换回来
+  const n=o&&tasks.find(t=>t.id==o.id),k=c&&cur();
   if(!k||k.s!=c?.s){if(wait&&k?.p&&k.p==c?.s)undo({t:'join',x:tasks[0].id,s:k.p});wait=''} // 拆好了，可以撤回成原来的一步
   if(c&&c.s!=k?.s&&(n?prev(n,c):lastOne(o)))clear(!n&&o,l,c.s);draw()}
 async function handle(m){

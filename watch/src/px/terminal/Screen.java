@@ -20,14 +20,14 @@ import java.util.Random;
  *   PAIR   没配对：二维码
  *   IDLE   没有指令，或暂停着：像素花 + "- Click to Receive -"
  *   RECV   指令到了还没看：像素花 + "- Click to Receive -"，点一下开始破译
- *   TEXT   正在做的一步，或任务做完的那句话（屏幕锁着，按住 1 秒解锁后下方露出 CLEAR，上方一排方块是第几步）：满屏乱码 → 正文逐字定住，末尾光标闪烁
- *   CLEAR  点了 CLEAR ：显示 _CLEAR_，不到一秒后破译下一步
+ *   TEXT   正在做的一步，或任务做完的那句话（按住 1 秒就完成这一步，上方一排方块是第几步）：满屏乱码 → 正文逐字定住，末尾光标闪烁
+ *   CLEAR  完成了一步：显示 _CLEAR_，2.2 秒后破译下一步；这时再按住 1 秒，刚才那一步不算完成，改成拆小
  */
 final class Screen extends View {
     private static final int PAIR = 0, IDLE = 1, RECV = 2, TEXT = 3, CLEAR = 4;
     private static final int INK = 0xFFD6FFFF, BODY = 0xFF7DF0F5, GLOW = 0xFF12B4DC, DIM = 0xFF3E8C9C;
     private static final String JUNK = "!#$%&*+/<=>?@[]^{|}~0123456789ABCDEFGHKMNPRSTVXYZ";
-    private static final float BOTTOM = .74f;                 // 显示步骤时，从屏高的这个比例往下是 _CLEAR_ 按钮
+    private static final float BOTTOM = .74f;                 // 显示步骤时，从屏高的这个比例往下是 _CANCEL_ 按钮
     private static final float LINE = 1.3f;                   // 行高是字号的几倍
     private static final int STEP = 45;                       // 乱码每 45 毫秒换一次
     private static final int FULL = 900, BODY0 = 1250, BODY1 = 3300; // 满屏乱码到此为止；正文第一个字、最后一个字定住（毫秒）
@@ -69,16 +69,15 @@ final class Screen extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Random rnd = new Random();
     private int mode = IDLE;
-    private static final int HOLD = 1000, OPEN = 5000;         // 按住多少毫秒解锁；解锁后多少毫秒没点就重新锁上
-    private boolean unlocked;                                 // 锁开着吗
-    private boolean goesOn;                                   // 点了 CLEAR 以后，这个任务还有下一步
-    private int pressed;                                      // 手指按下时落在 CLEAR 上：1 是，0 不是
+    private static final int HOLD = 1000;                      // 按住多少毫秒算按满
+    private boolean goesOn;                                   // 完成以后，这个任务还有下一步
+    private int pressed;                                      // 手指按下时落在 _CANCEL_ 上：3 是，0 不是
     private long heldAt;                                      // 从什么时候开始按住的；0 = 没按着
     private float downX, downY;
-    private boolean spent;                                    // 这次按下已经用来解锁或收起了：手指还没抬起，后面的动作都不算
+    private boolean spent;                                    // 这次按下已经用来完成、拆小或收起了：手指还没抬起，后面的动作都不算
     private static final int BYE = 5000;                      // 任务做完的那句话，破译完多少毫秒后自己收起
-    private final Runnable unlock = this::unlock, relock = this::lock;
-    private boolean showPair, opening;                        // opening：按住解了锁，还没到重新锁上的时候
+    private final Runnable full = this::full;
+    private boolean showPair;
     private QrCode qr;
     private JSONObject step;                                  // 屏上显示的是哪一步；显示做完的那句话时是 null
     private String text = "";
@@ -203,8 +202,8 @@ final class Screen extends View {
                 x0 += Math.signum(dx) * slop;                 // 从刚刚算作翻页的那个位置开始跟手
                 dx = e.getX() - x0;
                 if (q != null) q.release();
-                else {                                        // 终端那边：按住解锁、点按都作废
-                    removeCallbacks(unlock);
+                else {                                        // 终端那边：按住、点按都作废
+                    removeCallbacks(full);
                     heldAt = 0;
                     pressed = 0;
                     MotionEvent x = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
@@ -242,8 +241,8 @@ final class Screen extends View {
     }
 
     /**
-     * 显示正文时屏幕是锁着的，袖子、手掌蹭到什么也不发生，只有滚动长文有效。
-     * 按住任意位置 HOLD 毫秒：显示的是步骤 → 解锁，露出 CLEAR，OPEN 毫秒没点就重新锁上；显示的是做完的那句话 → 收起。
+     * 显示正文时，袖子、手掌蹭到什么也不发生，只有滚动长文有效。
+     * 按住任意位置 HOLD 毫秒：显示的是步骤 → 完成；显示的是做完的那句话 → 收起。屏上是 _CLEAR_ 时再按住 HOLD 毫秒 → 刚才那一步改成拆小。
      * 待机画面认长按（调出二维码）。
      */
     @Override public boolean onTouchEvent(MotionEvent e) {
@@ -254,22 +253,22 @@ final class Screen extends View {
         boolean still = mode == TEXT && looking.isEmpty() && t0 != 0 && SystemClock.uptimeMillis() - t0 >= BODY1;   // 破译完了
         if (a == MotionEvent.ACTION_DOWN) {
             g.setIsLongpressEnabled(mode == IDLE);
-            pressed = still && (unlocked || busy()) ? key(e) : 0;      // 正在拆时不用解锁，_CANCEL_ 直接点得到
-            if (still && !unlocked && !busy()) {
+            pressed = still && busy() ? key(e) : 0;           // 正在拆：_CANCEL_ 点得到
+            if (still && !busy()) {                           // 第一次按住：按满就完成这一步
                 heldAt = SystemClock.uptimeMillis();
-                postDelayed(unlock, HOLD);
+                postDelayed(full, HOLD);
                 invalidate();
-            } else if (still && step != null && !busy()) {     // 露出 _CLEAR_ 以后再按住：按满就把这一步拆小
+            } else if (mode == CLEAR) {                       // 屏上是 _CLEAR_ 时再按住：按满就改成拆小刚才那一步。手指按着时先不换下一步
                 cutAt = SystemClock.uptimeMillis();
-                removeCallbacks(relock);
+                removeCallbacks(next);
                 postDelayed(cut, HOLD);
                 invalidate();
             }
-            if (still) { downX = e.getX(); downY = e.getY(); }
+            downX = e.getX(); downY = e.getY();
         } else if (heldAt != 0) {
             boolean moved = Math.hypot(e.getX() - downX, e.getY() - downY) > getWidth() * .08f;
             if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL || a == MotionEvent.ACTION_POINTER_DOWN || moved) {
-                removeCallbacks(unlock);
+                removeCallbacks(full);
                 heldAt = 0;
                 invalidate();
             }
@@ -278,9 +277,8 @@ final class Screen extends View {
             pressed = 0;
         } else if (a == MotionEvent.ACTION_UP && pressed != 0) {
             uncut();
-            int k = (unlocked || busy()) && key(e) == pressed ? pressed : 0;
+            int k = busy() && key(e) == pressed ? pressed : 0;
             pressed = 0;
-            if (k == 1) { done(); return true; }
             if (k == 3) { lock(); Link.act(getContext(), "unsplit", step.optString("s")); return true; }
         }
         if (a == MotionEvent.ACTION_UP && cutAt != 0) uncut();
@@ -294,23 +292,22 @@ final class Screen extends View {
             setSystemGestureExclusionRects(java.util.Collections.singletonList(new Rect(0, 0, r - l, b - t)));
     }
 
-    boolean locked() { return looking.isEmpty() && mode == TEXT && !unlocked && locks(); }
+    boolean locked() { return looking.isEmpty() && mode == TEXT && locks(); }
 
-    /** 设置里开着锁屏吗。关着时，CLEAR 一直露在外面，做完的那句话点一下就收起 */
+    /** 设置里开着锁屏吗。开着时返回键不起作用；关着时，做完的那句话点一下就收起 */
     private boolean locks() { return st.set("lock") > 0; }
 
+    /** 手指按着的都不算了 */
     private void lock() {
-        opening = false;
-        unlocked = !locks() && step != null;
-        heldAt = cutAt = 0;
+        uncut();
+        heldAt = 0;
         pressed = 0;
-        removeCallbacks(cut);
-        removeCallbacks(unlock);
-        removeCallbacks(relock);
+        removeCallbacks(full);
         invalidate();
     }
 
-    private void unlock() {
+    /** 第一次按满：完成这一步；显示的是做完的那句话时，收起它 */
+    private void full() {
         heldAt = 0;
         if (mode != TEXT) return;
         spent = true;
@@ -319,13 +316,7 @@ final class Screen extends View {
         x.recycle();
         ((Main) getContext()).quiet();
         if (st.set("vib") > 0) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        if (step == null) {                                   // 做完的那句话：收起，接着看下一样
-            leave();
-            return;
-        }
-        unlocked = opening = true;
-        postDelayed(relock, OPEN);
-        invalidate();
+        if (step == null) leave(); else done();
     }
 
     /** 收起做完的那句话，接着看下一样 */
@@ -338,7 +329,10 @@ final class Screen extends View {
     /** 屏上是任务做完的那句话：不用按住，过几秒自己收起 */
     private boolean bye() { return mode == TEXT && step == null; }
 
-    /** 点了 CLEAR：这一步做完了 */
+    private String clearedId = "";                           // 刚完成的是哪个任务
+    private final Runnable next = () -> { if (mode == CLEAR) open(); };       // _CLEAR_ 显示完，接着下一步
+
+    /** 完成这一步，显示 _CLEAR_ */
     private void done() {
         lock();
         JSONObject was = Tasks.head(st);
@@ -346,13 +340,14 @@ final class Screen extends View {
         Tasks.done(st, step.optString("s"));
         JSONObject is = Tasks.head(st);
         goesOn = is != null && was.optString("id").equals(is.optString("id"));
+        clearedId = was.optString("id");
         ((Todo) pages[0]).cleared(was.optString("id"), step.optString("s"), !goesOn);
         Link.act(getContext(), "sync", "");
         mode = CLEAR;
         clearAt = SystemClock.uptimeMillis();
         for (int i = 0; i < lock.length; i++) lock[i] = rnd.nextInt(OUT * 4 / 5);                              // 正文的每个字什么时候变成乱码
         for (int i = 1; i < clearLock.length - 1; i++) clearLock[i] = OUT + 350 + rnd.nextInt(700);                 // _CLEAR_ 的每个字什么时候定住
-        postDelayed(() -> { if (mode == CLEAR) open(); }, 2200);
+        postDelayed(next, SHOW);
         invalidate();
     }
 
@@ -369,7 +364,6 @@ final class Screen extends View {
             unlook();
         }
         int was = mode;
-        if (mode == TEXT && step != null && unlocked != !locks() && heldAt == 0 && !opening) lock();    // 刚在网页上改了锁屏
         JSONObject now = Tasks.step(st);
         if (mode == TEXT && (step == null || same(now, step) && st.peek() == null)) { invalidate(); return; }
         if (st.peek() != null) mode = RECV;
@@ -508,26 +502,27 @@ final class Screen extends View {
     private void glow() { p.setShadowLayer(getWidth() * .022f, 0, 0, GLOW); }
 
     /** 居中写一行加粗的像素字：错开一个字体像素再写一遍 */
-    private static final int OUT = 380;                       // 点了 CLEAR 后，正文多少毫秒变完乱码
+    private static final int OUT = 380;                       // 完成以后，正文多少毫秒变完乱码
     private long clearAt;                                     // 什么时候点的 CLEAR
     private final int[] clearLock = new int[7];
 
-    /** 点了 CLEAR ：正文逐字变成乱码 → 满屏乱码退去，_CLEAR_ 和正文一样大，两边下划线不动，中间逐字定住 → 停一下，再逐字变成乱码 */
+    /** 完成了一步：正文逐字变成乱码 → 满屏乱码退去，_CLEAR_ 和正文一样大，两边下划线不动，中间逐字定住 → 停一下，再逐字变成乱码 */
     private void clear(Canvas c) {
         long t = SystemClock.uptimeMillis() - clearAt;
         if (t < OUT) text(c);
         else {
             stream.fall(c, getWidth(), unit());
             if (t < OUT + 350) noise(c, 1 - (t - OUT) / 350f);
-            StringBuilder b = new StringBuilder("_CLEAR_");
-            for (int i = 1; i < clearLock.length - 1; i++) if (t < clearLock[i] || t > 1900 + (clearLock[i] - OUT - 350) * .4f) b.setCharAt(i, junk().charAt(0));
+            StringBuilder b = new StringBuilder(turning() ? unravel() : "_CLEAR_");
+            if (!turning()) for (int i = 1; i < clearLock.length - 1; i++) if (t < clearLock[i] || t > 1900 + (clearLock[i] - OUT - 350) * .4f) b.setCharAt(i, junk().charAt(0));
             font(size);
             p.setColor(BODY);
             glow();
-            c.drawText(b.toString(), Math.round((getWidth() - p.measureText("_CLEAR_")) / 2), Math.round(getHeight() / 2f + size * .36f), p);      // 表盘正中间
+            c.drawText(b.toString(), Math.round((getWidth() - p.measureText(turning() ? "_UNRAVEL_" : "_CLEAR_")) / 2), Math.round(getHeight() / 2f + size * .36f), p);      // 表盘正中间
             p.clearShadowLayer();
         }
         if (goesOn) { frame(c); name(c); foot(c, true); }                    // 上面的方块和任务名一直在，不闪
+        guard(c);
         postInvalidateDelayed(STEP);
     }
 
@@ -601,34 +596,48 @@ final class Screen extends View {
         }
     }
 
-    private long cutAt;                                       // 露出 _CLEAR_ 后，从什么时候开始按住；没按就是 0
+    private static final int SHOW = 2200;                     // _CLEAR_ 显示多少毫秒
+    private long cutAt;                                       // 屏上是 _CLEAR_ 时，从什么时候开始按住；没按就是 0
 
-    /** 按住超过 0.3 秒：不是轻点，_CLEAR_ 变成 _UNRAVEL_ */
+    /** 按住超过 0.3 秒：_CLEAR_ 变成 _UNRAVEL_ */
     private boolean turning() { return cutAt != 0 && SystemClock.uptimeMillis() - cutAt > 300; }
 
-    private final Runnable cut = () -> {
+    private final Runnable cut = this::split;
+    /** 第二次按满：刚才那一步不算完成，改成拆小它 */
+    private void split() {
         cutAt = 0;
-        pressed = 0;
-        if (mode != TEXT || step == null || busy()) return;
+        if (mode != CLEAR || step == null) return;
         spent = true;                                         // 这根手指接下来松开，不再算点了什么
-        lock();
+        String s = step.optString("s");
+        try {
+            if (goesOn) Tasks.go(st, clearedId, s); else Tasks.undo(st, clearedId);
+        } catch (Exception ignored) { }
+        ((Todo) pages[0]).uncleared();
+        mode = IDLE;
+        JSONObject now = Tasks.step(st);
+        if (now == null || !now.optString("s").equals(s)) { refresh(); return; }      // 刚在 iPhone 或 Mac 上改掉了
+        Tasks.open(st, now);
+        show(now);
+        t0 = SystemClock.uptimeMillis() - BODY1;
         Link.buzz(getContext(), 0, 120);
-        Link.act(getContext(), "split", step.optString("s"));
+        Link.act(getContext(), "sync", "");
+        Link.act(getContext(), "split", s);
         invalidate();
-    };
+    }
 
+    /** 没按满就松手：还是完成，接着下一步 */
     private void uncut() {
         if (cutAt == 0) return;
         cutAt = 0;
         removeCallbacks(cut);
-        if (unlocked && locks()) postDelayed(relock, OPEN);
+        if (mode == CLEAR) postDelayed(next, Math.max(0, clearAt + SHOW - SystemClock.uptimeMillis()));
         invalidate();
     }
 
-    /** 手指在哪个按钮上：1 _CLEAR_，3 _CANCEL_，0 都不在 */
+    /** 手指在 _CANCEL_ 上吗：3 在，0 不在 */
     private int key(MotionEvent e) {
         if (e.getY() <= getHeight() * BOTTOM) return 0;
-        return busy() ? 3 : 1;
+        return 3;
     }
 
     /** 拆小时，终端上一直是乱码流 */
@@ -752,7 +761,7 @@ final class Screen extends View {
         c.restore();
     }
 
-    /** 步骤画面的上下两头：上面一排方块，做完的实心、正在做的最亮、没做的空心；下面是 _CLEAR_ 按钮，按住时变成 _UNRAVEL_ */
+    /** 步骤画面的上下两头：上面一排方块，做完的实心、正在做的最亮、没做的空心；正在拆时，下面是 _CANCEL_ 按钮 */
     private void frame(Canvas c) {
         JSONObject t = Tasks.head(st);
         if (t == null) return;
@@ -774,8 +783,7 @@ final class Screen extends View {
             if (g[k] == 2) p.setShadowLayer(w * .022f, 0, 0, GLOW); else p.clearShadowLayer();
             c.drawRect(x, y, x + q, y + q, p);
         }
-        if (!looking.isEmpty() || !unlocked && !busy() || mode == CLEAR) return;
-        button(c, busy() ? "_CANCEL_" : turning() ? unravel() : "_CLEAR_", w / 2, INK);
+        if (busy()) button(c, "_CANCEL_", w / 2, INK);
     }
 
     /** _UNRAVEL_ 从乱码里逐字定住 */
@@ -786,10 +794,10 @@ final class Screen extends View {
         return b.toString();
     }
 
-    /** 按住屏幕：边上一圈光填满，锁着的就开了，露出 _CLEAR_ 的就把这一步拆小 */
+    /** 按住屏幕：边上一圈光填满。第一次按满完成这一步；屏上是 _CLEAR_ 时再按满，拆小这一步 */
     private void guard(Canvas c) {
-        long at = turning() ? cutAt : unlocked || !locks() ? 0 : heldAt;
-        if (at == 0) { if (cutAt != 0) postInvalidateOnAnimation(); return; }
+        long at = cutAt != 0 ? cutAt : heldAt;
+        if (at == 0) return;
         float w = getWidth();
         float in = w * .018f;
         p.setAntiAlias(true);

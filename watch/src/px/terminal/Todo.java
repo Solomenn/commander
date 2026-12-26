@@ -295,7 +295,10 @@ final class Todo extends Page {
         } catch (Exception ignored) { }
     }
 
-    /** 在终端上点了 CLEAR：这里最上面出现“取消完成”。last：整个任务都做完了 */
+    /** 终端上刚完成的那一步改成拆小了：不用取消完成了 */
+    void uncleared() { undo = null; }
+
+    /** 在终端上完成了一步：这里最上面出现“取消完成”。last：整个任务都做完了 */
     void cleared(String id, String step, boolean last) {
         later(() -> { if (last) Tasks.undo(st, id); else Tasks.go(st, id, step); });
         word = "取消完成";
