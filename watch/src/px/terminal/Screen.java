@@ -346,6 +346,7 @@ final class Screen extends View {
         Tasks.done(st, step.optString("s"));
         JSONObject is = Tasks.head(st);
         goesOn = is != null && was.optString("id").equals(is.optString("id"));
+        ((Todo) pages[0]).cleared(was.optString("id"), step.optString("s"), !goesOn);
         Link.act(getContext(), "sync", "");
         mode = CLEAR;
         clearAt = SystemClock.uptimeMillis();

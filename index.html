@@ -103,7 +103,7 @@ header{display:flex;align-items:center;min-height:44px;margin:0 6px 0 0}
 #list ol{position:relative;list-style:none;padding:10px 0 4px;max-height:44vh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--hair) #0000}
 #list ol button{display:block;width:100%;min-height:40px;padding:4px 0 4px 22px;text-align:left;color:var(--mute)}#list ol button:hover{color:var(--lit)}#list ol .s button{padding-left:44px}
 #list ol .cut span{background:linear-gradient(currentColor,currentColor) 0 50%/0 2px no-repeat;animation:cut .5s steps(12) .1s both}@keyframes cut{to{background-size:100% 2px;color:#6A788A;text-shadow:none}}
-#list ol .d button{color:#6A788A;text-decoration:line-through;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#list ol .look button{color:var(--lit)}#list ol .n button{color:var(--cyan);text-shadow:var(--glow)}
+#list ol button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#list ol .d button{color:#6A788A;text-decoration:line-through}#list ol .look button{color:var(--lit)}#list ol .n button{color:var(--cyan);text-shadow:var(--glow)}
 #list .o{display:flex;justify-content:flex-end;margin-right:-10px}
 
 /* ---- 窗口 ---- */
@@ -319,11 +319,20 @@ let seen=null; // 正在终端上看做过的哪一步：{id 任务, s 步骤, a
 function lookAt(t,x){seen={id:t.id,title:t.title,s:x.s,at:cur()?.s||'',y:scrollY};draw();$('term').scrollIntoView({block:'nearest',behavior:still?'auto':'smooth'})}
 /** 看的时候点一下终端：看完了，回到列表刚才的位置 */
 $('term').onclick=()=>{if(!seen)return;const y=seen.y;seen=null;draw();scrollTo({top:y,behavior:still?'auto':'smooth'})};
-/** 长按做过的一步 0.6 秒：去掉划线，这个任务回到这一步；任务的顺序不动。返回松手后的那一下点击要不要算 */
-function holdBack(q,t,x){let y0=0,x0=0,h=0,did=false;const end=()=>clearTimeout(h);
-  q.onpointerdown=e=>{did=false;if(e.button)return;x0=e.clientX;y0=e.clientY;h=setTimeout(()=>{if(frozen)return;did=true;navigator.vibrate?.(30);const c=t.steps[t.i],to=tasks.findIndex(y=>y.id==t.id);seen=null;op({t:'back',x:t.id,s:x.s});undo({t:'seat',x:t.id,s:c.s,to,d:x.s});draw()},600)};
+/** 长按一步 0.6 秒：没做完的变成完成，做完的取消完成。返回松手后的那一下点击要不要算 */
+function press(q,id,s){let y0=0,x0=0,h=0,did=false;const end=()=>clearTimeout(h);
+  q.onpointerdown=e=>{did=false;if(e.button)return;x0=e.clientX;y0=e.clientY;h=setTimeout(()=>{did=true;navigator.vibrate?.(30);toggle(id,s)},600)};
   q.onpointermove=e=>{if(Math.hypot(e.clientX-x0,e.clientY-y0)>10)end()};q.onpointerup=q.onpointercancel=q.onpointerleave=end;q.oncontextmenu=e=>e.preventDefault();
   return ()=>!did}
+/** 屏上还是 _CLEAR_ 时改了主意：马上换回来 */
+const unclear=()=>{if(Date.now()<clearing){clearing=0;shown='';run++}};
+/** 完成或取消完成任务 id 里的 s 这一步，任务的顺序不动。做完的固定任务取消一步，就回到要做的里面，只剩这一步没做 */
+function toggle(id,s){const k=tasks.findIndex(t=>t.id==id),t=tasks[k]||rest.find(t=>t.id==id),x=t?.steps.find(x=>x.s==s);if(!x||k<0&&t.c>=0)return;seen=null;
+  if(k<0||x.d){fin='';unclear();undo();op({t:'back',x:id,s});return}
+  if(!wait&&cur()?.s==s){held=0;return $('bDone').onclick()}
+  unclear();const off=paused?[{t:'pause',v:true}]:[],left=t.steps.filter(y=>!y.d&&y!=x);
+  if(!left.length){op({t:'go',x:id,s},{t:'done',s},...off);undo({t:'undo',x:id,gone:{task:t,at:k,done:true}},{t:'move',x:id,to:k},...off);return}
+  const n=x!=t.steps[t.i]?t.steps[t.i]:left.find(y=>grp(y)==grp(x))||left.find(y=>t.steps.indexOf(y)>t.i)||left[0];undo();op({t:'seat',x:id,s:n.s,to:k,d:s})}
 // ---- 任务列表的动画：换位置时滑过去，新任务从左往右织出来，进度往前织 ----
 const born=new Map(), wove=new Map(); let opened=0;
 /** 列表每次都重画，所以动画按开始的时刻接着放，不从头来 */
@@ -359,7 +368,7 @@ function draw(){if(frozen&&Date.now()>=clearing)frozen=null;const tasks=frozen?.
     if(openId==t.id){const ol=el('ol');ol.dataset.id=t.id+t.i;let g='';
       t.steps.forEach((x,k)=>{if(x.p&&x.p!=g){const r=el('li','g'),q=el('button','',x.px);q.onclick=()=>{if(over||t.steps.some(y=>y.p==x.p&&y.d))return;op({t:'join',x:t.id,s:x.p})};r.append(q);ol.append(r)} // 点原来那一步：不要拆出来的几小步了，并回去
         g=x.p||'';
-        const r=el('li',(over?t.c>=0?'':'d':x.s==frozen?.s?'n cut':k==t.i?'n':x.d?'d':'')+(x.p?' s':'')+(seen?.id==t.id&&seen.s==x.s?' look':'')),q=el('button');q.append(el('span','',x.x));const here=!over&&!n&&k==t.i&&!paused;q.onclick=()=>{if(frozen)return;if(here){if(seen){seen=null;draw()}return}if(over)return t.c>=0?redo(x.s):lookAt(t,x);if(x.d&&k!=t.i)return tapped()&&lookAt(t,x);seen=null;const c=t.steps[t.i],was={t:'seat',x:t.id,s:c.s,to:n,v:paused};op({t:'go',x:t.id,s:x.s});!n&&x.s==c.s?undo():undo(was);draw()};const tapped=x.d&&!over&&k!=t.i?holdBack(q,t,x):null;r.append(q);ol.append(r)}); // 点哪一步就改做哪一步；点做过的一步，到终端上看它；长按做过的一步才撤销；点现在这一步，看完了回来
+        const r=el('li',(over?t.c>=0?'':'d':x.s==frozen?.s?'n cut':k==t.i?'n':x.d?'d':'')+(x.p?' s':'')+(seen?.id==t.id&&seen.s==x.s?' look':'')),q=el('button');q.append(el('span','',x.x));const here=!over&&!n&&k==t.i&&!paused;q.onclick=()=>{if(!tapped()||frozen)return;if(here){if(seen){seen=null;draw()}return}if(over)return t.c>=0?redo(x.s):lookAt(t,x);if(x.d&&k!=t.i)return lookAt(t,x);seen=null;const c=t.steps[t.i],was={t:'seat',x:t.id,s:c.s,to:n,v:paused};op({t:'go',x:t.id,s:x.s});!n&&x.s==c.s?undo():undo(was);draw()};const tapped=press(q,t.id,x.s);r.append(q);ol.append(r)}); // 点哪一步就改做哪一步；点做过的一步，到终端上看它；长按是完成或取消完成；点现在这一步，看完了回来
       const o=el('div','o');
       o.append(icon('del','废止',()=>{op({t:'del',x:t.id});undo({t:'undo',x:t.id,gone:{task:t,at:over?-1:n}})}));
       const e=el('button','pin','固定'),c=el('button','pin','固定时间'),on=t.c>=0;e.ariaPressed=!!t.e;const back=()=>on&&undo({t:'clock',x:t.id,c:t.c});e.onclick=()=>{back();op({t:'pin',x:t.id,v:!t.e})};c.ariaPressed=on;c.onclick=()=>{if(timing==t.id)return;if(!on)return setClock(t);back();op({t:'clock',x:t.id,c:-1})};
@@ -407,7 +416,7 @@ const fill=x=>{const i=$('in');i.value=x;i.style.height='';if(x)i.style.height=M
 async function act(o,quiet){tell('');const m={id:newId(),...o};try{await send(m)}catch(e){throw e instanceof TypeError?Error('连不上中转站'):e}
   clearTimeout(helloT);helloT=setTimeout(()=>{setOn(false);if(wait){wait='';draw()}if(!quiet)tell('手表没连上',1)},9000);return m.id}
 /** 旧版手表不认识 back 和 seat：换成它认识的几个操作，结果一样。新版手表打招呼时会说 v:2 */
-function known(o){if(mem.get('v',0)>=2||o.t!='back'&&o.t!='seat')return o;const x=o.x,to=o.t=='back'?tasks.findIndex(t=>t.id==x):o.to,go=s=>({t:'go',x,s});
+function known(o){const V=mem.get('v',0),z=o.t=='back'&&rest.some(t=>t.id==o.x);if(z&&V<3)return [{t:'go',x:o.x,s:o.s},{t:'move',x:o.x,to:tasks.length},...(paused?[{t:'pause',v:true}]:[])];if(V>=2||o.t!='back'&&o.t!='seat')return o;const x=o.x,to=o.t=='back'?tasks.findIndex(t=>t.id==x):o.to,go=s=>({t:'go',x,s});
   return [...(o.t=='back'?[go(o.s)]:[...(o.d?[go(o.d),{t:'done',s:o.d}]:[]),go(o.s)]),...(to>0?[{t:'move',x,to}]:[]),...((o.v??paused)?[{t:'pause',v:true}]:[])]}
 /** 改任务表的操作：先在这里生效，再发给手表；发不出去就退回 */
 async function op(...l){l=l.flatMap(known);if(l[0].t!='done')frozen=null;const ms=l.map(o=>({id:newId(),at:Date.now(),...o}));pend.push(...ms);view();draw(); // 几个一起时，屏上一次变完，再按先后一个个发
@@ -440,8 +449,9 @@ const OPS={
   pause(b,o){b.paused=o.v},
   time(b,o){const t=b.tasks.find(t=>t.id==o.x),c=t?.steps.find(x=>x.s==o.s);if(!c)return;const same=x=>x.x.replace(/\d+/g,'');for(const x of t.steps)if(!x.d&&same(x)==same(c))x.m=o.m}, // 第 7 题改成 20 分钟，后面几题也跟着改
   set(b,o){b.set={...b.set,[o.k]:o.v}},
-  back(b,o){const t=b.tasks.find(t=>t.id==o.x),k=t?t.steps.findIndex(x=>x.s==o.s):-1;if(k<0||!t.steps[k].d)return;grace(b,-1);delete t.steps[k].d;t.i=k}, // 撤销做过的一步：去掉划线，回到这一步，任务的顺序不动
-  seat(b,o){const k=b.tasks.findIndex(t=>t.id==o.x);if(k<0)return;const t=b.tasks.splice(k,1)[0],n=t.steps.findIndex(x=>x.s==o.s),d=t.steps.find(x=>x.s==o.d);b.tasks.splice(o.to,0,t);if(n>=0&&!t.steps[n].d)t.i=n;if(d&&!d.d&&d!=t.steps[t.i]){d.d=true;grace(b,1)}if('v' in o)b.paused=o.v}, // 撤回“换一步”和“撤销一步”：排第几、做到哪一步都放回原样；d 是要重新算做完的那一步
+  back(b,o){const z=(b.rest||[]).findIndex(t=>t.id==o.x);if(z>=0&&b.rest[z].steps.some(x=>x.s==o.s)){const r=b.rest.splice(z,1)[0];for(const x of r.steps)x.d=true;b.tasks.push(r)}
+    const t=b.tasks.find(t=>t.id==o.x),k=t?t.steps.findIndex(x=>x.s==o.s):-1;if(k<0||!t.steps[k].d)return;grace(b,-1);delete t.steps[k].d;t.i=k}, // 取消完成：去掉划线，回到这一步，任务的顺序不动；做完的固定任务先回到要做的里面，别的步骤还是做完的
+  seat(b,o){const k=b.tasks.findIndex(t=>t.id==o.x);if(k<0)return;const t=b.tasks.splice(k,1)[0],n=t.steps.findIndex(x=>x.s==o.s),d=t.steps.find(x=>x.s==o.d);b.tasks.splice(o.to,0,t);if(n>=0&&!t.steps[n].d)t.i=n;if(d&&!d.d&&d!=t.steps[t.i]){d.d=true;grace(b,1)}if('v' in o)b.paused=o.v}, // 任务排第几、做到哪一步；d 是要算做完的那一步。撤回“换一步”、完成不是正在做的一步时用
   go(b,o){const z=(b.rest||[]).findIndex(t=>t.id==o.x);if(z>=0)b.tasks.push(...b.rest.splice(z,1));const t=b.tasks.find(t=>t.id==o.x),k=t?t.steps.findIndex(x=>x.s==o.s):-1;if(k<0)return;if(t.steps[k].d)grace(b,-1);delete t.steps[k].d;t.i=k;OPS.first(b,o)}};
 /** 旧版存的任务没有 d（做完了）：i 前面的都算做完。旧版还会把序号写死：第8份：做完第7题 → 做完第8题 */
 const fresh=l=>{for(const t of l)for(const x of t.steps)x.x=x.x.replace(/^第(\d+)份：(.*?)第\s*\d+/,'$2第$1');for(const t of l)if(!t.v){t.v=2;t.steps.forEach((x,k)=>{if(k<t.i)x.d=true})}return l};
@@ -509,7 +519,7 @@ const petals=(()=>{const c=$('petals'),x=c.getContext('2d'),R=Math.random,S=48;l
 let undoT;
 /** 做完一步、换一步、拆小、废止以后，20 秒内可以撤回；屏上还是 _CLEAR_ 时点，马上换回那一步。o 是撤回时要做的操作，可以有几个 */
 let tuned=''; // 刚微调好、刚改了固定时间、刚换了一步、刚撤销一步的任务：它的撤回放在这个任务下面，别的撤回在终端下面
-function undo(...o){const b=$('undo');clearTimeout(undoT);tuned=['untune','clock','seat'].includes(o[0]?.t)?o[0].x:'';b.hidden=!o[0]||!!tuned;if(!o[0])return;b.onclick=()=>{undo();fin='';if(Date.now()<clearing){clearing=0;shown='';run++}op(...o)};undoT=setTimeout(()=>{const t=tuned;undo();if(t)draw()},20000)}
+function undo(...o){const b=$('undo');clearTimeout(undoT);tuned=['untune','clock','seat'].includes(o[0]?.t)?o[0].x:'';b.hidden=!o[0]||!!tuned;b.textContent=o[0]?.t=='go'||o[0]?.gone?.done?'取消完成':'撤回';if(!o[0])return;b.onclick=()=>{undo();fin='';unclear();op(...o)};undoT=setTimeout(()=>{const t=tuned;undo();if(t)draw()},20000)}
 /** 屏上看到的 = 手表最后一次发来的，加上之后各端做的操作。倒计时和加护也在这里算，规则和手表一样，所以手表没开时照样走 */
 function view(){const b=structuredClone(base);pend.forEach(o=>{ring(b,o.at);fateLate(b,o.at);OPS[o.t](b,o);fateTrack(b,o.at)});ring(b,Date.now());fateLate(b,Date.now());fate=b.fate||null;tasks=b.tasks;rest=b.rest||[];paused=b.paused;sets=b.set;if(drawn&&drawn!=fine())drawFine();if($('dlg').open)drawSets();
   if(!TRY&&sets&&'fine' in sets&&!mem.get('fineSent')){mem.set('fineSent',1);const k=FINE.indexOf(mem.get('fine'));if(k>=0&&k!=sets.fine)setTimeout(()=>op({t:'set',k:'fine',v:k}))}} // 手表刚换新版：把这个浏览器以前选的粗细交给它

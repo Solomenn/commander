@@ -260,7 +260,7 @@ public final class Link extends Service {
             if (!st.p.getBoolean("paired", false)) { st.p.edit().putBoolean("paired", true).apply(); changed.run(); }
             switch (m.optString("t")) {
                 case "hi":
-                    send(new JSONObject().put("t", "on").put("id", id).put("m", st.p.getString("model", "")).put("v", 2));       // v 2：认识 back 和 seat
+                    send(new JSONObject().put("t", "on").put("id", id).put("m", st.p.getString("model", "")).put("v", 3));       // 2：认识 back 和 seat；3：back 也管做完的固定任务
                     Tasks.late(st);
                     if (m.optInt("rev", -1) != st.p.getInt("rev", 0)) sync();
                     break;

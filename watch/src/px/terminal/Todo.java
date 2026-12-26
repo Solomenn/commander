@@ -11,13 +11,13 @@ import java.util.ArrayList;
  * 左滑出来的任务页，和网页上的任务列表一样：最上面的是正在做的任务。
  *   拖动   按着左边的横条，或在任务上按住一会儿，上下拖
  *   点任务 展开全部步骤，再点收起
- *   点一步 改做这一步，回到终端；点做过的一步，到终端上看它，任务不变；长按做过的一步：去掉划线，回到这一步，任务的顺序不动；点现在这一步没有反应
+ *   点一步 改做这一步，回到终端；点做过的一步，到终端上看它，任务不变；长按一步：没做完的变成完成，做完的取消完成，任务的顺序不动；点现在这一步没有反应
  *   固定   点亮后做完不消失，变暗留在最下面；点右边的“重来”，回到最前面从第一步再做
  *   固定时间   和固定二选一：点了用滚轮选几点，每天到点自己回到最前面；没到点时在最下面，右边是几点，点它就改
  *   微调   跟 LLM 说怎么改这个任务，它当场改；它回的话也在这个任务下面，点了接着说
  *   ×      废止这个任务
  *   纺织   写一件事，LLM 拆成步骤；它的提问，点一下就能答；没拆成的，点一下再纺织一次；点右边的 ×，不要这件事了
- * 换了一步或废止以后，最上面出现撤回；长按撤销以后，撤回在那一步下面；过了 20 秒，离开这一页或列表变了才去掉，不在眼前突然跳走。
+ * 换了一步或废止以后，最上面出现撤回；完成以后，出现取消完成；过了 20 秒，离开这一页或列表变了才去掉，不在眼前突然跳走。
  */
 final class Todo extends Page {
     private static final int UNDO = 20000;
@@ -43,7 +43,7 @@ final class Todo extends Page {
     private boolean grip;
     private Job undo;
     private long undoAt;
-    private String undoStep = "", undoTask = "";              // 撤回放在哪个任务的哪一步下面；空的，或那个任务折起来了，就放在最上面
+    private String word = "撤回";                             // 那一行写什么：撤回，或取消完成
     private int from = -1, to;                                // 正在拖第几个任务、松手会排到第几个；-1 = 没在拖
     private float half;                                       // 拖着的那一行高的一半
     private float dragY, hold;                                // 拖着的那一行的上边；手指离这个上边多远
@@ -97,7 +97,7 @@ final class Todo extends Page {
     private void old() { if (undo != null && SystemClock.uptimeMillis() - undoAt > UNDO) undo = null; }
 
     private String key() {
-        return st.p.getInt("rev", 0) + "|" + open + "|" + (undo != null) + "|" + fail + "|" + Link.planTurn + "|" + (from >= 0) + v.getWidth();
+        return st.p.getInt("rev", 0) + "|" + open + "|" + (undo != null) + word + "|" + fail + "|" + Link.planTurn + "|" + (from >= 0) + v.getWidth();
     }
 
     private void fill() {
@@ -110,7 +110,7 @@ final class Todo extends Page {
         plans = new ArrayList<>(Link.plans);
         for (int k = 0; k < plans.size(); k++) if (plans.get(k).to.isEmpty()) plan(k);
         if (!fail.isEmpty()) add(FAIL, -1, -1, wrap(fail, right() - left(), 4), left(), 20);
-        if (undo != null && (undoStep.isEmpty() || from >= 0 || !open.equals(undoTask))) add(BACK, -1, -1, one("撤回"), left(), 26);
+        if (undo != null) add(BACK, -1, -1, one(word), left(), 26);
         for (int k = 0; k < all.length(); k++) {
             JSONObject t = all.optJSONObject(k);
             int[] g = Tasks.marks(t);
@@ -132,7 +132,6 @@ final class Todo extends Page {
                 group = q;
                 float in = left() + (q.isEmpty() ? 0 : 26 * unit());
                 add(STEP, k, i, wrap(x.optString("x"), right() - in, 9), in, 20);
-                if (undo != null && x.optString("s").equals(undoStep)) add(BACK, k, i, one("撤回"), in, 20);
             }
             add(KILL, k, -1, one(""), left(), 26);
         }
@@ -250,16 +249,6 @@ final class Todo extends Page {
         v.changed(true);
     }
 
-    /** 撤销做过的 step 这一步，任务的顺序不动；留在任务页，这一步下面出现撤回 */
-    private void back(JSONObject t, int n, String step) throws Exception {
-        String id = t.optString("id"), was = t.getJSONArray("steps").getJSONObject(t.optInt("i")).optString("s");
-        Tasks.back(st, id, step);
-        later(() -> Tasks.seat(st, id, was, n, step));
-        undoStep = step;
-        undoTask = id;
-        v.changed(false);
-    }
-
     /** 固定时间和它下面的几点从这里写起 */
     private float second() { return left() + wide("固定", 36) + 36 * unit(); }
 
@@ -276,7 +265,7 @@ final class Todo extends Page {
 
     private void later(Job j) {
         undo = j;
-        undoStep = "";
+        word = "撤回";
         undoAt = SystemClock.uptimeMillis();
     }
 
@@ -288,15 +277,28 @@ final class Todo extends Page {
     @Override boolean onGrip() { return grip; }
     @Override boolean dragging() { return from >= 0; }
 
-    /** 长按做过的一步：去掉划线，回到这一步，任务的顺序不动。做完的固定任务里的步骤不算 */
+    /** 长按一步：没做完的变成完成，做完的取消完成。还没到点的任务不算 */
     @Override void held() {
-        if (down == null || down.kind != STEP || down.task >= live) return;
+        if (down == null || down.kind != STEP) return;
         JSONObject t = all.optJSONObject(down.task), s = t.optJSONArray("steps").optJSONObject(down.step);
-        if (!s.optBoolean("d") || down.step == t.optInt("i")) return;
-        int down0 = down.task;
+        int n = down.task;
+        if (n >= live && t.has("c")) return;
+        String id = t.optString("id"), step = s.optString("s");
         down = null;                                          // 松手时不再算点了一下
         v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        try { back(t, down0, s.optString("s")); } catch (Exception ignored) { }
+        undo = null;
+        try {
+            boolean paused = Tasks.paused(st);
+            if (n >= live || s.optBoolean("d")) Tasks.back(st, id, step);
+            else if (Tasks.tick(st, id, step)) { later(() -> { Tasks.undo(st, id); Tasks.place(st, id, n); if (paused) Tasks.pause(st, true); }); word = "取消完成"; }
+            v.changed(false);
+        } catch (Exception ignored) { }
+    }
+
+    /** 在终端上点了 CLEAR：这里最上面出现“取消完成”。last：整个任务都做完了 */
+    void cleared(String id, String step, boolean last) {
+        later(() -> { if (last) Tasks.undo(st, id); else Tasks.go(st, id, step); });
+        word = "取消完成";
     }
 
     @Override boolean grab(float y) {
@@ -376,7 +378,7 @@ final class Todo extends Page {
             ribbon(c, r.left, y + r.lines.size() * line() + 12 * u, right() - r.left, r.part, first);
             return;
         }
-        if (r.kind == BACK) { put(c, "撤回", r.left, base, 36, GOLD, on); return; }
+        if (r.kind == BACK) { put(c, word, r.left, base, 36, GOLD, on); return; }
         if (r.kind == NEW) { put(c, r.lines.get(0), r.left, base, 36, INK, true); return; }
         if (r.kind == PLAN) {
             Link.Plan q = plans.get(r.task);

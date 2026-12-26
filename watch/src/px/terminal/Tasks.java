@@ -193,9 +193,19 @@ final class Tasks {
         } catch (Exception e) { return 0; }
     }
 
-    /** 撤销做过的一步：去掉划线，这个任务回到这一步，任务的顺序不动 */
+    /** 取消完成：去掉划线，这个任务回到这一步，任务的顺序不动。做完的固定任务先回到要做的里面，排在最后，别的步骤还是做完的 */
     static synchronized void back(Store st, String id, String s) throws Exception {
-        JSONArray a = all(st);
+        JSONArray a = all(st), r = rest(st);
+        JSONObject z = take(r, id);
+        if (z != null) {
+            JSONArray l = z.getJSONArray("steps");
+            boolean in = false;
+            for (int j = 0; j < l.length(); j++) if (l.getJSONObject(j).optString("s").equals(s)) in = true;
+            if (!in) return;
+            for (int j = 0; j < l.length(); j++) l.getJSONObject(j).put("d", true);
+            rest(st, r);
+            a.put(z);
+        }
         for (int k = 0; k < a.length(); k++) {
             JSONObject t = a.getJSONObject(k);
             JSONArray l = t.getJSONArray("steps");
@@ -211,7 +221,32 @@ final class Tasks {
         }
     }
 
-    /** 撤回“换一步”和“撤销一步”：任务排第几、做到哪一步都放回原样。s 是原来做到的那一步；d 是要重新算做完的那一步，没有就是空的 */
+    /** 完成 id 里的 s 这一步，任务的顺序不动。返回 true：整个任务都做完了 */
+    static synchronized boolean tick(Store st, String id, String s) throws Exception {
+        JSONArray a = all(st);
+        for (int k = 0; k < a.length(); k++) {
+            JSONObject t = a.getJSONObject(k), now = stepOf(t);
+            if (!t.optString("id").equals(id)) continue;
+            JSONArray l = t.getJSONArray("steps");
+            int at = -1, left = 0;
+            for (int j = 0; j < l.length(); j++) { if (l.getJSONObject(j).optString("s").equals(s)) at = j; else if (!l.getJSONObject(j).optBoolean("d")) left++; }
+            if (at < 0 || l.getJSONObject(at).optBoolean("d")) return false;
+            if (left == 0) {
+                boolean paused = paused(st);
+                go(st, id, s);
+                done(st, s);
+                if (paused) pause(st, true);
+                return true;
+            }
+            String next = now.optString("s");
+            if (at == t.optInt("i")) { l.getJSONObject(at).put("d", true); next = l.getJSONObject(next(t)).optString("s"); }
+            seat(st, id, next, k, s);
+            return false;
+        }
+        return false;
+    }
+
+    /** 任务排第几、做到哪一步。撤回“换一步”、完成不是正在做的一步时用：s 是要做到的那一步；d 是要算做完的那一步，没有就是空的 */
     static synchronized void seat(Store st, String id, String s, int to, String d) throws Exception {
         JSONArray a = all(st), b = new JSONArray();
         JSONObject t = take(a, id);
