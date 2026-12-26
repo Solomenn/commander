@@ -66,6 +66,14 @@ final class Tasks {
         return d.getTimeInMillis();
     }
 
+    /** LLM 写的 time，例如 "7:30"，换成从 0 点起的分钟数；没写或认不出来就是 -1 */
+    private static int minutes(JSONObject o) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\s*(\\d{1,2})[:：](\\d{1,2})\\s*").matcher(o.optString("time"));
+        if (!m.matches()) return -1;
+        int h = Integer.parseInt(m.group(1)), n = Integer.parseInt(m.group(2));
+        return h > 23 || n > 59 ? -1 : h * 60 + n;
+    }
+
     static String clock(int c) { return c / 60 + (c % 60 < 10 ? ":0" : ":") + c % 60; }
 
     /** 定在每天 c 点；c 是 -1 就取消。还没动手的先放到下面，等到点 */
@@ -134,9 +142,8 @@ final class Tasks {
         rest(st, r);
         save(st, a);
         if (o.has("time") && !o.isNull("time")) {
-            String[] c = o.optString("time").trim().split("[:：]");
-            if (c.length == 2) clock(st, id, Math.min(23, Integer.parseInt(c[0].trim())) * 60 + Math.min(59, Integer.parseInt(c[1].trim())));
-            else if (t.has("c")) clock(st, id, -1);
+            int c = minutes(o);
+            if (c >= 0 || t.has("c")) clock(st, id, c);
         }
         if (o.has("keep") && o.optBoolean("keep") != t.has("e")) pin(st, id, o.optBoolean("keep"));
     }
@@ -310,8 +317,13 @@ final class Tasks {
     /** 把 LLM 拆好的任务排到最后 */
     static synchronized void add(Store st, JSONArray raw) throws Exception {
         JSONArray a = all(st);
+        java.util.Map<String, Integer> times = new java.util.LinkedHashMap<>();
         for (int k = 0; k < raw.length() && k < 5; k++) {
             JSONObject o = raw.getJSONObject(k);
+            if (o.has("same") && minutes(o) >= 0) {           // 任务表里已经有的事，他说了每天几点：只定时间
+                for (JSONArray l : new JSONArray[]{a, rest(st)}) for (int j = 0; j < l.length(); j++) if (l.getJSONObject(j).optString("title").equals(o.optString("same").trim())) times.put(l.getJSONObject(j).optString("id"), minutes(o));
+                continue;
+            }
             if (o.has("same")) {                              // 任务表里已经有的事：不重复建，提到最前面
                 JSONArray r = rest(st);                       // 做完的固定任务，又说要做：放回来
                 for (int j = 0; j < r.length(); j++) if (r.getJSONObject(j).optString("title").equals(o.optString("same").trim())) { a.put(r.remove(j)); rest(st, r); break; }
@@ -326,10 +338,13 @@ final class Tasks {
             }
             JSONArray steps = clean(o.getJSONArray("steps"), 100);
             if (steps.length() == 0) continue;
-            a.put(new JSONObject().put("id", id()).put("title", cut(o.optString("title", "未命名"), 24))
+            String id = id();
+            if (minutes(o) >= 0) times.put(id, minutes(o));     // 他说了每天几点：放到下面，等到点
+            a.put(new JSONObject().put("id", id).put("title", cut(o.optString("title", "未命名"), 24))
                 .put("who", cut(o.optString("who", "受令者"), 10)).put("steps", steps).put("i", 0).put("v", 2));
         }
         save(st, a);
+        for (java.util.Map.Entry<String, Integer> e : times.entrySet()) clock(st, e.getKey(), e.getValue());
     }
 
     /** 完成编号是 s 的这一步。s 不是正在做的那一步时不动，返回 false（例如 iPhone 和手表先后都点了 CLEAR ）。 */

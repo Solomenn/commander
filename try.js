@@ -41,6 +41,8 @@ async function json(name,user,field,ask,effort){const [a,b]=await Promise.all(['
 const memo=()=>`记忆：\n${W.mem||'（空）'}\n\n`;
 function plan(x){const d=new Date(),w='日一二三四五六'[d.getDay()],asked=x.includes('\n问：');
   return json('plan',`${memo()}任务表里已经有的：\n${W.tasks.map(t=>{const g=prog(t);return `${t.title}，做完 ${g.done}/${g.n}\n`}).concat((W.rest||[]).map(t=>`${t.title}，固定的，上一遍做完了\n`)).join('')||'（空）\n'}\n现在是${d.getMonth()+1}月${d.getDate()}日 星期${w} ${d.toTimeString().slice(0,5)}。他写的话：\n${x}`+(asked?'\n\n你已经问过了，“答：”后面是他的回答。不要再问，按已有的信息拆。':''),'tasks',!asked,'high')}
+/** LLM 写的 time，例如 "7:30"，换成从 0 点起的分钟数；没写或认不出来就是 -1 */
+const minutes=o=>{const c=/^\s*(\d{1,2})[:：](\d{1,2})\s*$/.exec(o.time??'');return c&&c[1]<24&&c[2]<60?c[1]*60+ +c[2]:-1};
 const tune=(t,x)=>{const d=new Date(),w='日一二三四五六'[d.getDay()];return json('tune',`${memo()}任务：${t.title}${t.c>=0?`，每天 ${clockOf(t.c)} 重来`:t.e?'，固定':''}\n步骤：\n${t.steps.map((s,k)=>`${k+1}. ${s.x}（${s.m} 分钟${s.d?'，已做完':k==t.i?'，做到这一步':''}）\n`).join('')}\n现在是${d.getMonth()+1}月${d.getDate()}日 星期${w} ${d.toTimeString().slice(0,5)}。他说：\n${x}`,'',true,'high')};
 /** 把 LLM 给的改动 o 用到任务 t 上；was 是 LLM 看到的那一份。规则和 Tasks.java 的 tune 一样 */
 function change(t,was,o){if(!t)throw Error('这个任务已经不在了');const before=structuredClone(t),raw=o.steps||[];if(cut(o.title,24))t.title=cut(o.title,24);
@@ -49,7 +51,7 @@ function change(t,was,o){if(!t)throw Error('这个任务已经不在了');const 
       for(let k=Math.max(1,a);k<=b;k++){if(used.has(k))continue;used.add(k);const s={...t.steps[k-1]};if(a==b&&cut(q.x,60))s.x=cut(q.x,60);if('m' in q)s.m=Math.max(1,Math.min(180,+q.m||5));l.push(s)}}
     l.splice(120);const first=l.findIndex(s=>!s.d);if(first<0){Object.assign(t,before);throw Error('这样改就没有要做的步骤了')}let i=l.findIndex(s=>s.s==now);if(i<0)i=first;while(i>0&&added.has(l[i-1]))i--;t.steps=l;t.i=i}
   W.tuned={task:before,at:W.tasks.indexOf(t)};
-  if(o.time!=null){const c=/^\s*(\d+)[:：](\d+)/.exec(o.time);if(c)OPS.clock(W,{x:t.id,c:Math.min(23,+c[1])*60+Math.min(59,+c[2])});else if(t.c>=0)OPS.clock(W,{x:t.id,c:-1})}
+  if(o.time!=null){const c=minutes(o);if(c>=0||t.c>=0)OPS.clock(W,{x:t.id,c})}
   if('keep' in o&&!!o.keep!=!!t.e)OPS.pin(W,{x:t.id,v:!!o.keep})}
 async function split(t){const s=t.steps,i=t.i,l=s.map((o,k)=>`${k+1}. ${o.x}${o.d?'（已做完）':''}\n`).slice(Math.max(0,i-3),i+4).join('');
   return (await json('split',`${memo()}任务：${t.title}，共 ${s.length} 步\n前后几步：\n${l}`+(s[i].px?`这一步是从“${s[i].px}”里拆出来的，还是太难。\n`:'')+`他做不动的是这一步：${s[i].x}`,'steps',false,'low')).steps}
@@ -64,7 +66,7 @@ const on={
       const o=await tune(t,m.x);if(off.has(m.id))return;if(String(o.ask??'').trim())return st(m.id,'ask',cut(o.ask,200));change(find(),t,o);(o.remember||[]).slice(0,5).forEach(learn);st(m.id,'ok');return sync('')}
     const o=await plan(m.x);if(off.has(m.id))return;if(!o.tasks?.length)return st(m.id,'ask',cut(o.ask,200));
     (o.remember||[]).slice(0,5).forEach(learn);
-    for(const t of o.tasks.slice(0,5)){if(t.same){const hit=y=>y.title==String(t.same).trim(),z=(W.rest||[]).findIndex(hit);if(z>=0)W.tasks.push(...W.rest.splice(z,1));const h=W.tasks.find(hit);if(h)OPS.first(W,{x:h.id});continue}const steps=clean(t.steps,100);if(steps.length)W.tasks.push({id:newId(),title:cut(t.title||'未命名',24),who:cut(t.who||'受令者',10),steps,i:0,v:2})}
+    for(const t of o.tasks.slice(0,5)){const at=minutes(t);if(t.same){const hit=y=>y.title==String(t.same).trim();if(at>=0){const h=[...W.tasks,...(W.rest||[])].find(hit);if(h)OPS.clock(W,{x:h.id,c:at});continue}const z=(W.rest||[]).findIndex(hit);if(z>=0)W.tasks.push(...W.rest.splice(z,1));const h=W.tasks.find(hit);if(h)OPS.first(W,{x:h.id});continue}const steps=clean(t.steps,100);if(steps.length){const id=newId();W.tasks.push({id,title:cut(t.title||'未命名',24),who:cut(t.who||'受令者',10),steps,i:0,v:2});if(at>=0)OPS.clock(W,{x:id,c:at})}}
     st(m.id,'ok');sync('')}catch(e){st(m.id,'err',e.message)}},
   async stuck(m){st(m.id,'got');const t=W.tasks[0],now=t&&t.steps[t.i];if(!now||now.s!=m.s)return sync('');
     try{const small=clean(await split(t),5);if(off.has(m.id))return;const k=t.steps.indexOf(now);if(W.tasks[0]!=t||k!=t.i||!small.length)return sync('');
