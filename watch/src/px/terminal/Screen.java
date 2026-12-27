@@ -76,7 +76,7 @@ final class Screen extends View {
     private float downX, downY;
     private boolean spent;                                    // 这次按下已经用来完成、拆小或收起了：手指还没抬起，后面的动作都不算
     private static final int BYE = 5000;                      // 任务做完的那句话，破译完多少毫秒后自己收起
-    private final Runnable full = this::full;
+    private final Runnable full = this::full, settle = this::settle;
     private boolean showPair;
     private QrCode qr;
     private JSONObject step;                                  // 屏上显示的是哪一步；显示做完的那句话时是 null
@@ -204,6 +204,7 @@ final class Screen extends View {
                 if (q != null) q.release();
                 else {                                        // 终端那边：按住、点按都作废
                     removeCallbacks(full);
+                    removeCallbacks(settle);
                     heldAt = 0;
                     pressed = 0;
                     MotionEvent x = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
@@ -254,9 +255,10 @@ final class Screen extends View {
         if (a == MotionEvent.ACTION_DOWN) {
             g.setIsLongpressEnabled(mode == IDLE);
             pressed = still && busy() ? key(e) : 0;           // 正在拆：_CANCEL_ 点得到
-            if (still && !busy()) {                           // 第一次按住：按满就完成这一步
+            if (mode == TEXT && looking.isEmpty() && !busy()) {          // 第一次按住：按满就完成这一步。乱码还没走完也算
                 heldAt = SystemClock.uptimeMillis();
                 postDelayed(full, HOLD);
+                postDelayed(settle, 200);
                 invalidate();
             } else if (mode == CLEAR) {                       // 屏上是 _CLEAR_ 时再按住：按满就改成拆小刚才那一步。手指按着时先不换下一步
                 cutAt = SystemClock.uptimeMillis();
@@ -269,6 +271,7 @@ final class Screen extends View {
             boolean moved = Math.hypot(e.getX() - downX, e.getY() - downY) > getWidth() * .08f;
             if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL || a == MotionEvent.ACTION_POINTER_DOWN || moved) {
                 removeCallbacks(full);
+                removeCallbacks(settle);
                 heldAt = 0;
                 invalidate();
             }
@@ -303,6 +306,17 @@ final class Screen extends View {
         heldAt = 0;
         pressed = 0;
         removeCallbacks(full);
+        removeCallbacks(settle);
+        invalidate();
+    }
+
+    /** 乱码没走完时按住 0.2 秒，或点一下：字马上全部定住 */
+    private void settle() {
+        if (mode != TEXT || SystemClock.uptimeMillis() - t0 >= BODY1) return;
+        t0 = SystemClock.uptimeMillis() - BODY1 - 500;
+        beep.stop();
+        ((Main) getContext()).quiet();
+        Link.buzz(getContext(), 0, 260);
         invalidate();
     }
 
@@ -409,7 +423,7 @@ final class Screen extends View {
                 refresh();
                 break;
             case TEXT:
-                if (SystemClock.uptimeMillis() - t0 < BODY1) { t0 = SystemClock.uptimeMillis() - BODY1 - 500; beep.stop(); ((Main) getContext()).quiet(); Link.buzz(getContext(), 0, 260); invalidate(); return; }
+                if (SystemClock.uptimeMillis() - t0 < BODY1) { settle(); return; }
                 if (!locks() && step == null) leave();
                 break;
             case PAIR:
