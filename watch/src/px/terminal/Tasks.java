@@ -305,18 +305,25 @@ final class Tasks {
 
     static JSONObject fate(Store st) throws Exception {
         return new JSONObject().put("g", st.p.getInt("fg", 0)).put("day", st.p.getString("fday", ""))
-            .put("step", st.p.getString("fstep", "")).put("r", round(st));
+            .put("step", st.p.getString("fstep", "")).put("r", round(st))
+            .put("hs", st.p.getString("fhs", "")).put("hu", st.p.getLong("fhu", 0));
     }
 
     private static void grace(Store st, int by) { st.p.edit().putInt("fg", Math.max(0, Math.min(9, st.p.getInt("fg", 0) + by))).apply(); }
 
-    /** 换了一步，或到了新的一天：从现在重新倒计时 */
+    /** 换了一步，或到了新的一天：从现在重新倒计时。合上双目时记下是哪一步（fhs）、已经用了多少毫秒（fhu），睁开时还是这一步，就接着走 */
     private static boolean track(Store st) {
         JSONObject s = step(st);
         String now = s == null ? "" : s.optString("s"), day = today();
         boolean fresh = !day.equals(st.p.getString("fday", ""));
         if (!fresh && now.equals(st.p.getString("fstep", ""))) return false;
-        android.content.SharedPreferences.Editor e = st.p.edit().putString("fday", day).putString("fstep", now).putLong("fr", System.currentTimeMillis());
+        JSONObject at = stepOf(head(st));
+        long t = System.currentTimeMillis(), used = Math.max(0, t - round(st));
+        String was = st.p.getString("fstep", "");
+        android.content.SharedPreferences.Editor e = st.p.edit().putString("fday", day).putString("fstep", now)
+            .putLong("fr", !now.isEmpty() && now.equals(st.p.getString("fhs", "")) ? t - st.p.getLong("fhu", 0) : t);
+        if (!now.isEmpty()) e.putString("fhs", "");
+        else if (paused(st) && at != null && !was.isEmpty() && was.equals(at.optString("s"))) e.putString("fhs", was).putLong("fhu", used);
         if (fresh) e.putInt("fg", 0);
         e.apply();
         return true;
@@ -597,6 +604,7 @@ final class Tasks {
     static synchronized void pause(Store st, boolean v) {
         st.p.edit().putBoolean("paused", v).apply();
         save(st, all(st));
+        if (!v && nudgeAt(st) > 0 && opened(st, step(st)) && lateAt(st) > System.currentTimeMillis()) st.p.edit().putLong("nudgeAt", lateAt(st)).apply();      // 提醒也按剩下的时间
     }
 
     // ---- 提醒：看过这一步之后，过了它大约要的时间还没点 CLEAR ，就再震一次 ----

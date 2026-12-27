@@ -458,8 +458,10 @@ const OPS={
 const fresh=l=>{for(const t of l)for(const x of t.steps)x.x=x.x.replace(/^第(\d+)份：(.*?)第\s*\d+/,'$2第$1');for(const t of l)if(!t.v){t.v=2;t.steps.forEach((x,k)=>{if(k<t.i)x.d=true})}return l};
 // ---- 加护：和手表上 Tasks.java 的规则一样 ----
 const today=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}`};
-/** 换了一步，或到了新的一天：从 now 重新计 30 分钟 */
-function fateTrack(b,now){const f=b.fate;if(!f)return false;const t=!b.paused&&b.tasks[0],s=t?t.steps[t.i].s:'',day=today();if(f.day!=day)Object.assign(f,{g:0,day,step:s,r:now});else if(f.step!=s)Object.assign(f,{step:s,r:now});else return false;return true}
+/** 换了一步，或到了新的一天：从 now 重新倒计时。合上双目时记下是哪一步（hs）、已经用了多少毫秒（hu），睁开时还是这一步，就接着走 */
+function fateTrack(b,now){const f=b.fate;if(!f)return false;const c=b.tasks[0]?.steps[b.tasks[0].i].s,s=b.paused?'':c||'',day=today(),fresh=f.day!=day;if(!fresh&&f.step==s)return false;
+  if(b.paused&&f.step&&f.step==c){f.hs=c;f.hu=Math.max(0,now-(f.r||now))}
+  f.r=s&&s==f.hs?now-f.hu:now;if(s)f.hs='';f.step=s;f.day=day;if(fresh)f.g=0;return true}
 const grace=(b,by)=>{if(b.fate)b.fate.g=Math.max(0,Math.min(9,b.fate.g+by))};
 /** 现在这一步给多少毫秒 */
 const span=b=>{const t=b.tasks[0];return (t?.steps[t.i]?.m||5)*6e4};

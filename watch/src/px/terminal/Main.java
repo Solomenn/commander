@@ -28,17 +28,20 @@ public final class Main extends Activity {
         Store st = Store.get(this);
         screen = new Screen(this, st);
         setContentView(screen);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);      // 这个应用开在屏上时，屏幕不自己熄；退出应用后照旧
         Link.start(this);
     }
 
     @Override protected void onResume() {
         super.onResume();
+        Link.front = true;
         Link.changed = () -> runOnUiThread(this::refresh);
         refresh();
     }
 
-    @Override protected void onPause() { Link.changed = () -> { }; screen.pause(); super.onPause(); }
+    @Override protected void onPause() {
+        Link.front = !getSystemService(android.os.PowerManager.class).isInteractive();      // 是熄屏，还是他自己退出去的
+        Link.changed = () -> { }; screen.pause(); super.onPause();
+    }
     @Override public void onBackPressed() { if (!screen.home() && !screen.locked()) super.onBackPressed(); }
 
     private void refresh() {

@@ -29,6 +29,12 @@ public final class Link extends Service {
     private volatile boolean stop;
     private volatile long lastLine;
     private volatile HttpURLConnection conn;
+    /** 熄屏时屏上是指令终端吗：是，再亮屏就直接回到它，不停在锁屏或表盘；他自己退出去的，就不回 */
+    static boolean front;
+    private final BroadcastReceiver lit = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { if (front) show(); }
+    };
+
     private PowerManager.WakeLock cpu;
     private final java.util.Set<String> dropped = java.util.concurrent.ConcurrentHashMap.newKeySet();   // iPhone 或 Mac 上点了不拆、不等的消息编号
     private final Beep beep = new Beep();
@@ -130,6 +136,7 @@ public final class Link extends Service {
         nm.createNotificationChannel(in);
         startForeground(1, new Notification.Builder(this, "link").setSmallIcon(R.drawable.icon)
             .setContentTitle("指令终端").setContentIntent(openMain()).build());
+        registerReceiver(lit, new IntentFilter(Intent.ACTION_SCREEN_ON));
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network n) { reconnect(); }
         });
@@ -205,7 +212,7 @@ public final class Link extends Service {
         });
     }
 
-    @Override public void onDestroy() { stop = true; reconnect(); out.shutdown(); llm.shutdown(); }
+    @Override public void onDestroy() { unregisterReceiver(lit); stop = true; reconnect(); out.shutdown(); llm.shutdown(); }
 
     private void reconnect() {
         HttpURLConnection c = conn;
@@ -325,8 +332,13 @@ public final class Link extends Service {
         getSystemService(NotificationManager.class).notify(2, new Notification.Builder(this, "in").setSmallIcon(R.drawable.icon)
             .setContentTitle("指令已送达").setCategory(Notification.CATEGORY_CALL).setAutoCancel(true)
             .setContentIntent(openMain()).setFullScreenIntent(openMain(), true).build());
-        try { startActivity(new Intent(this, Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+        show();
         changed.run();
+    }
+
+    /** 把画面打开到最前面，锁屏上也能显示 */
+    private void show() {
+        try { startActivity(new Intent(this, Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
     }
 
     /** 震动：t 是停、震、停、震……各多少毫秒。90 毫秒以上的用最大力度，短的轻一些。按闹钟的级别震，手表开着勿扰或关了触感也震 */
