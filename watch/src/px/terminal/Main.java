@@ -28,6 +28,7 @@ public final class Main extends Activity {
         Store st = Store.get(this);
         screen = new Screen(this, st);
         setContentView(screen);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);      // 开着指令终端时屏幕不自己熄，锁屏和充电画面就不会盖上来；退出应用后照旧
         Link.start(this);
     }
 
@@ -60,6 +61,7 @@ public final class Main extends Activity {
     /** 用滚轮选几点；was 是原来的时间，从 0 点起的分钟数 */
     void clock(int was, java.util.function.IntConsumer done) {
         Dialog d = new Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
+        d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Wheel w = new Wheel(this, was, c -> { d.dismiss(); done.accept(c); }, d::dismiss);
         d.setContentView(w);
         d.show();
@@ -127,6 +129,7 @@ public final class Main extends Activity {
         l.addView(keys);
         d.setContentView(l);
         d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         d.show();
         e.requestFocus();
     }
