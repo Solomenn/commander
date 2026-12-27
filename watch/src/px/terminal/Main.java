@@ -28,6 +28,7 @@ public final class Main extends Activity {
         Store st = Store.get(this);
         screen = new Screen(this, st);
         setContentView(screen);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);      // 这个应用开在屏上时，屏幕不自己熄；退出应用后照旧
         Link.start(this);
     }
 
