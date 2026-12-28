@@ -131,13 +131,23 @@ input{display:block;width:100%;min-height:42px;padding:4px 0;font:inherit;font-s
 #day{width:100vw;max-width:none;height:100dvh;max-height:none;padding:0;background:#000;overflow:auto;scrollbar-width:none;overscroll-behavior:contain}
 #dayIn{position:relative;width:min(460px,100%);margin:auto;padding:max(96px,calc(env(safe-area-inset-top) + 72px)) 24px 96px}
 #dayShut{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top))}
+#span{position:absolute;left:0;right:0;top:max(12px,env(safe-area-inset-top));display:flex;justify-content:center;pointer-events:none}#span[hidden]{display:none}#span button{pointer-events:auto;min-width:48px;min-height:44px;padding:0;border:0;background:none;color:#3A7683}#span button:hover{color:#4FA9B6}#span .on{color:#D6FFFF;text-shadow:var(--glow)}
 #day .bloom{display:block;width:135px;margin:auto;fill:#D6FFFF;filter:drop-shadow(0 0 8px #12B4DC);animation:br 4.8s steps(12) infinite}#day.none .bloom{fill:#2B5964;filter:none;animation:none}
 .flip{display:flex;align-items:center;justify-content:space-between;margin:24px -10px 0}.flip h2{font-size:24px;font-weight:400;color:#D6FFFF;text-shadow:var(--glow)}#day.none h2{color:#4FA9B6;text-shadow:none}.flip .ic{color:#4FA9B6}.flip .ic:hover{color:#D6FFFF}.flip .ic:disabled{visibility:hidden}
 #daySay{color:var(--cyan);text-shadow:var(--glow);font-size:24px;line-height:1.6;text-indent:1em;margin-top:44px;overflow-wrap:anywhere}#daySay i{font-style:normal;animation:k 1.06s steps(1) infinite}
+#dayPick{display:flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-shadow:inherit;white-space:nowrap}#dayPick svg{width:12px;fill:none;stroke:#4FA9B6;stroke-width:1.6}#dayPick:hover svg{stroke:#D6FFFF}#dayPick:disabled{cursor:default;opacity:1}#dayPick:disabled svg{display:none}#dayPick[aria-expanded=true] svg{transform:rotate(180deg)}
+#cal{display:grid;grid-template-columns:repeat(7,1fr);margin-top:32px;text-align:center;color:#3A7683}#cal[hidden]{display:none}#cal>*{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0;border:0;background:none;font-size:inherit}#cal b{font-weight:400}#cal i{font-style:normal;color:#24505C;font-size:20px}#cal button{color:#D6FFFF;font-size:20px}#cal button:hover{text-shadow:var(--glow)}#cal .on{color:var(--cyan);text-shadow:var(--glow);text-decoration:underline;text-underline-offset:8px;text-decoration-thickness:2px}
+#line button.ln{width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left}#line button.ln:hover{color:#D6FFFF}
+#line{margin-top:52px;color:#4FA9B6}#line .ln{display:flex;align-items:center;gap:12px}#line time{flex:none;width:2.2em}#line span{flex:none;width:5.6em;text-align:right;white-space:nowrap}
+#line .tk{position:relative;flex:1;height:24px;background:linear-gradient(#12303A,#12303A) 0 50%/100% 1px no-repeat}#line .tk i{position:absolute;top:0;bottom:0;width:1px;background:#12303A}#line .tk b{position:absolute;top:8px;height:8px;min-width:2px;background:#24505C}#line .tk .on{background:var(--cyan)}
+#line .ax .tk{background:none;height:22px}#line s{position:absolute;transform:translateX(-50%);text-decoration:none}
+#dayRows .bar{position:relative;padding-bottom:16px}#dayRows .bar::before,#dayRows .bar::after{content:'';position:absolute;left:calc(3em + 18px);bottom:7px;height:3px;width:calc(100% - 3em - 18px);background:#12303A}#dayRows .bar::after{background:var(--cyan);width:max(2px,calc((100% - 3em - 18px)*var(--p)))}
+#dayRows .head{padding-top:64px}#dayRows .head:first-child{padding-top:0}#dayRows .head .x{font-size:24px;text-shadow:var(--glow);white-space:pre}#dayRows .head+.task{padding-top:12px}
 #dayRows{list-style:none;padding:0;margin-top:60px;color:#4FA9B6}
 #dayRows li{display:flex;align-items:baseline;gap:18px;padding:8px 0}#dayRows time{flex:none;width:3em}#dayRows .x{flex:1;min-width:0;overflow-wrap:anywhere;color:#D6FFFF}
 #dayRows .task{padding-top:36px}#dayRows .task .x{color:#4FA9B6}#dayRows .task:first-child{padding-top:0}#dayRows .shut,#dayRows .shut .x{color:#2F5F6B}
 #dayRows .u{flex:none;display:flex}#dayRows .u button{min-height:44px;margin:-10px 0;padding:0}#dayRows .u button:hover{color:#D6FFFF}#dayRows .u .pm{min-width:40px;color:#D6FFFF}
+#dayRows .go{display:flex;align-items:baseline;gap:18px;width:100%;min-height:44px;margin:-8px 0;padding:8px 0;border:0;background:none;text-align:left;color:inherit}#dayRows .go:hover .u{color:#D6FFFF}
 #daySum{margin-top:52px;text-align:center;color:#4FA9B6}#daySum span{display:inline-block;margin:0 9px}
 .calm *,.calm *::before,.calm *::after{animation:none!important;transition:none!important}
 </style>
@@ -176,9 +186,10 @@ input{display:block;width:100%;min-height:42px;padding:4px 0;font:inherit;font-s
   <div class="row"><button type="button" id="shut">关闭</button><button type="submit" id="save">接通</button></div>
 </form></dialog>
 <dialog id="day"><div id="dayIn"><button class="ic" id="dayShut" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+<div id="span"><button data-k="D">日</button><button data-k="W">周</button><button data-k="M">月</button><button data-k="Y">年</button></div>
 <svg class="bloom" viewBox="0 0 27 24" aria-hidden="true"><path/></svg>
-<div class="flip"><button class="ic" id="dayBack" aria-label="前一天"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="dayName"></h2><button class="ic" id="dayNext" aria-label="后一天"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
-<p id="daySay"></p><ul id="dayRows"></ul><p id="daySum"></p></div></dialog>
+<div class="flip"><button class="ic" id="dayBack" aria-label="前一天"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2><button id="dayPick"><span id="dayName"></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg></button></h2><button class="ic" id="dayNext" aria-label="后一天"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+<div id="cal" hidden></div><p id="daySay"></p><div id="line"></div><ul id="dayRows"></ul><p id="daySum"></p></div></dialog>
 <dialog id="seen"><div id="words" tabindex="0"></div><div class="row"><button type="button" id="seenShut">关闭</button></div></dialog>
 <script>
 'use strict';
@@ -580,26 +591,60 @@ async function got(v){if(v.event&&v.event!='message')return;let m;try{m=await op
     mem.set('since',v.time);m.time=v.time*1000;await handle(m)}
 const noFate=()=>({g:0,day:today(),step:'',r:0});
 // ---- 每天做完的步骤：手表记，这里看。规则见 Log.java ----
-let days=[],dayOn='',dayEdit='',dayT,logs=mem.get('logs',{}),logParts={};days=mem.get('days',[]);$('book').hidden=!(mem.get('v',0)>=4); // 旧版手表不记，就没有这个图标
+let days=[],dayOn='',dayEdit='',dayT,logs=mem.get('logs',{}),logParts={};days=mem.get('days',[]);$('book').hidden=!(mem.get('v',0)>=4);$('span').hidden=!(mem.get('v',0)>=5); // 旧版手表不记，就没有这个图标；没有周、月、年的，就不显示那四个字
 const hm=t=>new Date(t).toTimeString().slice(0,5),long=ms=>{const m=Math.max(1,Math.round(ms/6e4));return m<60?m+'分':(m/60|0)+'小时'+(m%60?m%60+'分':'')};
 function dayTotal(l){let n=0,e=0,all=0,away=0;for(const r of l){if(r.k=='a'){away+=r.at-r.b;continue}n++;e+=r.e||0;all+=r.T-r.w;if(!r.o)away+=r.w}
   return n?`做完 ${n} 步${e?`，${e} 件事`:''}${all?`，共 ${long(all)}`:''}${away?`，合上双目 ${long(away)}`:''}`:''}
-function drawDay(){const d=logs[dayOn]||{l:[],sum:''},all=[...new Set([...days,today()])].sort(),k=all.indexOf(dayOn),L=$('dayRows'),y=$('day').scrollTop;
-  $('dayName').textContent=`- ${+dayOn.slice(4,6)}月${+dayOn.slice(6)}日 -`;$('dayBack').disabled=k<=0;$('dayNext').disabled=k>=all.length-1;$('dayBack').onclick=()=>openDay(all[k-1]);$('dayNext').onclick=()=>openDay(all[k+1]);
-  const t=dayTotal(d.l);$('day').classList.toggle('none',!t);$('daySum').replaceChildren(...(t?t.split('，').map(x=>el('span','',x)):[]));$('daySay').hidden=!d.sum;$('daySay').replaceChildren(d.sum,el('i','','_'));
-  const row=(c,t,x,u)=>{const r=el('li',c);if(t!=null)r.append(el('time','',t));r.append(el('span','x',x));if(u)r.append(u);return r},shut=(t,ms)=>row('shut',t,'合上双目',el('span','u',long(ms)));let was='';const over=new Set(d.l.filter(r=>r.e).map(r=>r.t));
-  L.replaceChildren(...d.l.flatMap(r=>{if(r.k=='a')return [shut(hm(r.b),r.at-r.b)];
+// 周、月、年：编号是 W 加周一的日期、M 加年月、Y 加年，和 Log.java 一样；daySeen 是最近看的那一天，换成周、月、年时看它所在的那一段
+let spans=mem.get('spans',{}),daySeen='';
+const kindOf=k=>/\d/.test(k[0])?'D':k[0],z2=n=>String(n).padStart(2,'0'),dayPlus=(d,n)=>{const t=new Date(+d.slice(0,4),d.slice(4,6)-1,+d.slice(6)+n);return `${t.getFullYear()}${z2(t.getMonth()+1)}${z2(t.getDate())}`},
+  keyOf=(k,d)=>k=='D'?d:k=='Y'?'Y'+d.slice(0,4):k=='M'?'M'+d.slice(0,6):'W'+dayPlus(d,-(new Date(+d.slice(0,4),d.slice(4,6)-1,+d.slice(6)).getDay()+6)%7),
+  md=d=>`${+d.slice(4,6)}月${d.length>6?+d.slice(6)+'日':''}`,titleOf=k=>({D:()=>`- ${md(k)} -`,W:()=>`${md(k.slice(1))} - ${md(dayPlus(k.slice(1),6))}`,M:()=>`- ${k.slice(1,5)}年${+k.slice(5)}月 -`,Y:()=>`- ${k.slice(1)}年 -`})[kindOf(k)]();
+/** 一周、一月是每天的记录，一年是每月的合计，和 Log.java 的 range 一样。手表的还没收到时，先用这里存的那几天 */
+function range(L,key){const kind=key[0],r=[],all=[];let now;for(const d of Object.keys(L).sort()){if(keyOf(kind,d)!=key||!dayTotal(L[d].l))continue;if(kind!='Y')r.push({d,l:L[d].l});else if(now?.d!=d.slice(0,6))r.push(now={d:d.slice(0,6),n:0,e:0,ms:0});
+  for(const q of L[d].l){all.push(q);if(kind=='Y'&&q.k!='a'){now.n++;now.e+=q.e||0;now.ms+=q.T-q.w}}}return {r,tot:dayTotal(all)}}
+/** 时间线：一天的记录 → 一段一段的 [从几点, 到几点, 1 在做 或 0 合上双目]。只存了几点做完、用了多久，所以从做完的时刻往前推，遇到合上双目就跳过去。和 Log.java 的 line 一样 */
+function segs(l){const out=[],hour=t=>{const d=new Date(t);return d.getHours()+d.getMinutes()/60+d.getSeconds()/3600},put=(a,b,at,on)=>{const D=new Date(at).toDateString();if(b>a&&new Date(b).toDateString()==D)out.push([new Date(a).toDateString()==D?hour(a):0,hour(b),on])},off=l.filter(r=>r.k=='a').reverse();
+  for(const r of l){if(r.k=='a'){put(r.b,r.at,r.at,0);continue}const w=r.o?0:r.w;let left=r.T-r.w,to=r.at-w;if(w)put(to,r.at,r.at,0);for(const a of off){if(a.at>to)continue;if(left<=to-a.at)break;put(a.at,to,r.at,1);left-=to-a.at;to=a.b}if(left>0)put(to-left,to,r.at,1)}
+  return out.sort((a,b)=>a[2]-b[2])}
+/** 画时间线，一天一条，同一个钟点上下对齐；L 是 [日子, 记录]。只有一天就不写日子 */
+function drawLine(L){const S=L.map(([d,l])=>segs(l)),A=S.flat(),box=$('line');box.hidden=!A.length;if(!A.length)return;let lo=Math.floor(Math.min(...A.map(s=>s[0]))),hi=Math.min(24,Math.ceil(Math.max(...A.map(s=>s[1]))));if(hi-lo<2){hi=Math.min(24,lo+2);lo=hi-2}
+  const gap=[1,2,3,4,6].find(g=>(hi-lo)/g<=6)||6,T=[];for(let h=Math.ceil(lo/gap)*gap;h<=hi;h+=gap)T.push(h);const at=h=>(h-lo)/(hi-lo)*100+'%',one=L.length<2;
+  const tk=()=>{const t=el('div','tk');for(const h of T){const i=el('i');i.style.left=at(h);t.append(i)}return t};
+  const lns=L.map(([d,l],k)=>{const r=el(!one&&dayTotal(l)?'button':'div','ln'),t=tk();if(r.tagName=='BUTTON'){r.ariaLabel=`看${md(d)}`;r.onclick=()=>openDay(d)}for(const [a,b,on] of S[k]){const e=el('b',on?'on':'');e.style.left=at(a);e.style.width=(b-a)/(hi-lo)*100+'%';t.append(e)}const ms=l.reduce((s,q)=>q.k=='a'?s:s+q.T-q.w,0);if(!one)r.append(el('time','',+d.slice(6)+'日'));r.append(t);if(!one)r.append(el('span','',ms>0?long(ms):''));return r}),
+    ax=(()=>{const r=el('div','ln ax'),t=el('div','tk');for(const h of T){const s=el('s','',h);s.style.left=at(h);t.append(s)}if(!one)r.append(el('time'));r.append(t);if(!one)r.append(el('span'));return r})();
+  box.replaceChildren(...(one?[...lns,ax]:[ax,...lns]))} // 好几天时钟点写在最上面，不用滑到底
+/** 日历：点日期展开，有记录的日子亮着，点了就看那天；展开时左右箭头翻月。calOn 是展开的那个月，例如 202612，空的就是没展开 */
+let calOn='';
+function drawCal(){const kind=kindOf(dayOn);$('dayPick').disabled=kind!='D';$('dayPick').ariaExpanded=!!calOn;$('dayPick').onclick=()=>{calOn=calOn?'':dayOn.slice(0,6);drawDay();$('day').scrollTop=0};$('cal').hidden=!calOn;if(!calOn)return;
+  for(const x of ['daySay','line'])$(x).hidden=true;$('dayRows').replaceChildren();$('daySum').replaceChildren();$('dayName').textContent=titleOf('M'+calOn);
+  const has=new Set([...days,today()]),ms=[...new Set([...has].map(d=>d.slice(0,6)))].sort(),k=ms.indexOf(calOn),go=n=>()=>{calOn=ms[k+n];drawDay()};$('dayBack').disabled=k<=0;$('dayNext').disabled=k>=ms.length-1;$('dayBack').onclick=go(-1);$('dayNext').onclick=go(1);$('dayBack').ariaLabel='前一个月';$('dayNext').ariaLabel='后一个月';
+  const first=(new Date(+calOn.slice(0,4),calOn.slice(4)-1,1).getDay()+6)%7,L=[...'一二三四五六日'].map(x=>el('b','',x));for(let n=0;n<first;n++)L.push(el('i'));
+  for(let d=calOn+'01';d.startsWith(calOn);d=dayPlus(d,1)){const b=el(has.has(d)?'button':'i',d==dayOn?'on':'',+d.slice(6));if(has.has(d)){b.ariaLabel=md(d);b.onclick=()=>openDay(d)}L.push(b)}$('cal').replaceChildren(...L)}
+function drawDay(){const kind=kindOf(dayOn),seg=kind=='D'?null:spans[dayOn]||range(logs,dayOn),d=seg?{l:[],sum:''}:logs[dayOn]||{l:[],sum:''},all=[...new Set([...days,today()].map(x=>keyOf(kind,x)))].sort(),k=all.indexOf(dayOn),L=$('dayRows'),y=$('day').scrollTop;
+  $('dayName').textContent=titleOf(dayOn);for(const b of $('span').children){const on=b.dataset.k==kind;b.classList.toggle('on',on);b.ariaPressed=on;b.onclick=()=>openDay(keyOf(b.dataset.k,daySeen))}for(const [b,w] of [['dayBack','前'],['dayNext','后']])$(b).ariaLabel=w+{D:'一天',W:'一周',M:'一个月',Y:'一年'}[kind];$('dayBack').disabled=k<=0;$('dayNext').disabled=k>=all.length-1;$('dayBack').onclick=()=>openDay(all[k-1]);$('dayNext').onclick=()=>openDay(all[k+1]);
+  const t=seg?seg.tot:dayTotal(d.l);$('day').classList.toggle('none',!t);$('daySum').replaceChildren(...(t?t.split('，').map(x=>el('span','',x)):[]));$('daySay').hidden=!d.sum;$('daySay').replaceChildren(d.sum,el('i','','_'));
+  const row=(c,t,x,u)=>{const r=el('li',c);if(t!=null)r.append(el('time','',t));r.append(el('span','x',x));if(u)r.append(u);return r},shut=(t,ms)=>row('shut',t,'合上双目',el('span','u',long(ms))),
+    top=Math.max(1,...(kind=='Y'?seg.r.map(q=>q.ms):(seg?seg.r.flatMap(q=>q.l):d.l).filter(r=>r.k!='a').map(r=>r.T-r.w))),bar=(li,ms)=>{li.classList.add('bar');li.style.setProperty('--p',Math.max(0,ms)/top);return li}; // 横线的长短：这一页里用得最久的那一步（年是那个月）画满
+  const list=(l,day)=>{let was='';const over=new Set(l.filter(r=>r.e).map(r=>r.t));return l.flatMap(r=>{if(r.k=='a')return [shut(hm(r.b),r.at-r.b)];
     const u=el('span','u'),ms=r.T-r.w;
-    if(ms>0){const b=el('button','',long(ms)),m=Math.max(1,Math.round(ms/6e4)),top=Math.max(1,Math.round(r.T/6e4)),turn=by=>{const to=Math.min(top,step5(m,by));if(to==m)return;r.w=Math.max(0,r.T-to*6e4);delete r.o;keepEdit(r.n);drawDay();act({t:'used',x:r.n,d:dayOn,m:to}).catch(e=>tell(e.message,1))};
+    if(ms>0){const b=el('button','',long(ms)),m=Math.max(1,Math.round(ms/6e4)),most=Math.max(1,Math.round(r.T/6e4)),turn=by=>{const to=Math.min(most,step5(m,by));if(to==m)return;r.w=Math.max(0,r.T-to*6e4);delete r.o;keepEdit(r.n);drawDay();act({t:'used',x:r.n,d:day,m:to}).catch(e=>tell(e.message,1))};
       b.ariaLabel=`用了${long(ms)}，点一下可以改`;b.onclick=()=>{if(dayEdit==r.n){dayEdit=''}else keepEdit(r.n);drawDay()};
       if(dayEdit==r.n){const a=el('button','pm','−'),z=el('button','pm','+');a.ariaLabel='减少时间';z.ariaLabel='增加时间';a.onclick=()=>turn(-1);z.onclick=()=>turn(1);u.append(a,b,z)}else u.append(b)}
-    const l=r.t==was?[]:[row('task',null,r.t,over.has(r.t)&&el('span','','_CLEAR_'))];was=r.t;l.push(row('',hm(r.at),r.x,u));if(r.w>0&&!r.o)l.push(shut('',r.w));return l}));$('day').scrollTop=y}
+    const out=r.t==was?[]:[row('task',null,r.t,over.has(r.t)&&el('span','','_CLEAR_'))];was=r.t;out.push(ms>0?bar(row('',hm(r.at),r.x,u),ms):row('',hm(r.at),r.x,u));if(r.w>0&&!r.o)out.push(shut('',r.w));return out})};
+  if(kind=='Y'){$('line').hidden=true;L.replaceChildren(...seg.r.map(q=>{const b=el('button','go'),li=el('li','');b.append(el('time','',md(q.d)),el('span','x',`${q.n} 步${q.e?`  ${q.e} 件事`:''}`),el('span','u',q.ms>0?long(q.ms):''));b.onclick=()=>openDay('M'+q.d);li.append(b);return bar(li,q.ms)}))} // 点一行，看那个月
+  else if(seg){const rec=new Map(seg.r.map(q=>[q.d,q.l])),D=[],from=[...days].sort()[0]||today();for(let x=kind=='W'?dayOn.slice(1):dayOn.slice(1)+'01';keyOf(kind,x)==dayOn&&x<=today();x=dayPlus(x,1))if(x>=from)D.push([x,rec.get(x)||[]]);drawLine(D);
+    L.replaceChildren(...seg.r.flatMap(q=>[row('head',null,`${md(q.d)}  周${'日一二三四五六'[new Date(+q.d.slice(0,4),q.d.slice(4,6)-1,+q.d.slice(6)).getDay()]}`),...list(q.l,q.d)]))}
+  else{drawLine([[dayOn,d.l]]);L.replaceChildren(...list(d.l,dayOn))}
+  drawCal();$('day').scrollTop=y}
 const keepEdit=n=>{dayEdit=n;clearTimeout(dayT);dayT=setTimeout(()=>{dayEdit='';if($('day').open)drawDay()},6000)};
-function openDay(d){dayOn=d;dayEdit='';drawDay();$('day').scrollTop=0;act({t:'log',x:d},true).catch(()=>{})} // 先给上次收到的，再问手表要新的
+function openDay(d){dayOn=d;calOn='';const kind=kindOf(d);if(!daySeen||keyOf(kind,daySeen)!=d)daySeen=kind=='D'?d:[...days,today()].sort().filter(x=>keyOf(kind,x)==d).pop()||daySeen||today();dayEdit='';drawDay();$('day').scrollTop=0;act({t:'log',x:d},true).catch(()=>{})} // 先给上次收到的，再问手表要新的
 document.querySelector('.bloom path').setAttribute('d',FLOWER);
-$('book').onclick=()=>{$('day').showModal();openDay(today())};$('dayShut').onclick=()=>$('day').close();
-async function gotLog(m){const p=logParts[m.id]??={a:[]};p.a[m.k]=m.z;if(p.a.filter(Boolean).length<m.n)return;delete logParts[m.id];const o=await unzip(p.a.join(''));days=o.days||days;logs[m.d]={l:o.l||[],sum:o.sum||''};
-  for(const k of Object.keys(logs).sort().slice(0,-60))delete logs[k];mem.set('logs',logs);mem.set('days',days);if($('day').open&&(m.d==dayOn||!dayEdit))drawDay()} // 这里留最近 60 天，手表上全都有
+$('book').onclick=()=>{$('day').showModal();daySeen='';openDay(today())};$('dayShut').onclick=()=>$('day').close();
+async function gotLog(m){const p=logParts[m.id]??={a:[]};p.a[m.k]=m.z;if(p.a.filter(Boolean).length<m.n)return;delete logParts[m.id];const o=await unzip(p.a.join(''));days=o.days||days;if(kindOf(m.d)!='D'){spans[m.d]={r:o.r||[],tot:o.tot||'',at:Date.now()};for(const k of Object.keys(spans).sort((a,b)=>spans[a].at-spans[b].at).slice(0,-12))delete spans[k];mem.set('spans',spans);mem.set('days',days);if($('day').open&&m.d==dayOn&&!dayEdit)drawDay();return}
+  logs[m.d]={l:o.l||[],sum:o.sum||''};if($('day').open&&kindOf(dayOn)!='D'&&keyOf(kindOf(dayOn),m.d)==dayOn)act({t:'log',x:dayOn},true).catch(()=>{}); // 正看着的那一段里，有一天变了
+ 
+  for(const k of Object.keys(logs).sort().slice(0,-60))if(k!=dayOn)delete logs[k];mem.set('logs',logs);mem.set('days',days);if($('day').open&&(m.d==dayOn||!dayEdit))drawDay()} // 这里留最近 60 天和正看着的那一天，手表上全都有
 let peerCfg='';
 /** 另一个网页做的、不改任务表的事：这里跟着显示 */
 function peer(m){const old=Date.now()-m.time;
@@ -620,7 +665,7 @@ async function handle(m){
   if(m.f!='w')return;
     if(m.t=='on'?m.id==hiId:Date.now()-since0>3000){ // 刚连上时收到的是旧消息，不能说明手表在线
       clearTimeout(helloT);if(!online)tell('');setOn(true)}
-    if(m.t=='on'){mem.set('llm',m.m||'');mem.set('v',m.v||0);$('book').hidden=!(m.v>=4);
+    if(m.t=='on'){mem.set('llm',m.m||'');mem.set('v',m.v||0);$('book').hidden=!(m.v>=4);$('span').hidden=!(m.v>=5);
       if(m.id==hiId){const t=hiAt;setTimeout(()=>{const n=pend.length;pend=pend.filter(o=>o.at>t);if(n!=pend.length){view();draw()}},3000)}return} // 手表答了这句问候，说明之前发的它都处理过了
     if(m.t=='log')return gotLog(m);
     if(m.t=='mem')return; // 旧版手表发来的记忆：不用了
@@ -669,7 +714,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&key){list
   else{if(!/^[0-9a-f]{32}$/.test(secret))secret=mem.get('secret','');
   if(!secret){$('nokey').hidden=false;if(matchMedia('(pointer:fine)').matches)$('link').focus();
     $('link').oninput=()=>{const x=$('link').value.trim(),k=x.match(/(?:^|#)([0-9a-f]{32})$/i);if(k)location.hash=k[1].toLowerCase();else $('linkErr').textContent=x?'这不是配对链接':''};return} // 电脑扫不了二维码：贴上手机页面右上角复制的链接就配对好了
-  if(mem.get('secret')!=secret){['tasks','plans','since','llm','v','logs','days'].forEach(k=>mem.set(k,null));mem.set('secret',secret)} // 换了手表或重装：任务清掉
+  if(mem.get('secret')!=secret){['tasks','plans','since','llm','v','logs','days','spans'].forEach(k=>mem.set(k,null));mem.set('secret',secret)} // 换了手表或重装：任务清掉
   if(location.hash.slice(1)!=secret)history.replaceState(null,'','#'+secret); // 留在地址里：添加到主屏幕或程序坞后还能认出配对
   topic='px'+[...await sha('topic:'+secret)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,32);
   key=await crypto.subtle.importKey('raw',await sha('enc:'+secret),'AES-GCM',false,['encrypt','decrypt'])}

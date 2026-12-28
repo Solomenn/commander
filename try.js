@@ -18,7 +18,7 @@ function track(t){const h=W.tasks[0],s=h?h.steps[h.i].s:'';if(W.paused&&!C.p)C.p
 function logDone(t,x,end,now){const here=x.s==C.s,T=(C.u[x.s]||0)+(here?spent(now):0),w=Math.max(0,T-Math.max(30,3*x.m)*6e4),d=dayOf(now),r={n:newId(),s:x.s,t:t.title,x:x.x,at:now,T,w,m:x.m};delete C.u[x.s];if(here){C.s='';C.p=0}if(end)r.e=1;if(w&&dayOf(now-T)!=d)r.o=1;dayAt(d).l.push(r);tellLog(d)}
 /** 取消完成：去掉最近的那一行，用过的时间留着，再做完时接着算 */
 function logUndo(s,now){for(const back of [0,1]){const d=dayOf(now-back*864e5),l=LG[d]?.l||[],k=l.findLastIndex(r=>r.s==s&&(!back||now-r.at<216e5));if(k<0)continue;const [r]=l.splice(k,1);C.u[s]=(C.u[s]||0)+Math.max(0,r.T-r.w);tellLog(d);return}}
-async function tellLog(d){keep();const o={...dayAt(d),days:Object.keys(LG).filter(k=>LG[k].l.length).sort()},z=new Uint8Array(await new Response(new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());let b='';for(const c of z)b+=String.fromCharCode(c);out({t:'log',id:newId(),d,k:0,n:1,z:btoa(b)})}
+async function tellLog(d){keep();const o={...(kindOf(d)=='D'?dayAt(d):range(LG,d)),days:Object.keys(LG).filter(k=>LG[k].l.length).sort()},z=new Uint8Array(await new Response(new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());let b='';for(const c of z)b+=String.fromCharCode(c);out({t:'log',id:newId(),d,k:0,n:1,z:btoa(b)})}
 const stepsOf=()=>new Map([...W.tasks].flatMap(t=>t.steps.map(x=>[x.s,{t,x:{...x},end:t.steps.every(y=>y.d||y==x)}])));
 /** 过了一天，写前一天的总结，最多试 3 次 */
 let sumTry=0;async function sumDay(){const d=Object.keys(LG).filter(k=>k<today()&&LG[k].l.some(r=>r.k!='a')).sort().pop();if(!d||LG[d].sum||!W.model||sumTry>=3)return;sumTry++;
@@ -74,7 +74,7 @@ const st=(id,s,x='')=>out({t:'st',id,s,x});
 const off=new Set(); // 点了不拆、不等的消息编号
 const on={
   drop(m){off.add(m.x)},
-  hi(m){if(ring(W,Date.now())|fateLate(W,Date.now()))W.rev++;out({t:'on',id:m.id,m:W.model,v:4});sumDay();if(m.rev!=W.rev){W.rev--;sync('')}},
+  hi(m){if(ring(W,Date.now())|fateLate(W,Date.now()))W.rev++;out({t:'on',id:m.id,m:W.model,v:5});sumDay();if(m.rev!=W.rev){W.rev--;sync('')}},
   async plan(m){st(m.id,'got');try{if(m.to){const find=()=>[...W.tasks,...(W.rest||[])].find(t=>t.id==m.to),t=structuredClone(find());if(!t)throw Error('这个任务已经不在了');
       const o=await tune(t,m.x);if(off.has(m.id))return;if(String(o.ask??'').trim())return st(m.id,'ask',cut(o.ask,200));change(find(),t,o);st(m.id,'ok');return sync('')}
     const o=await plan(m.x);if(off.has(m.id))return;if(!o.tasks?.length)return st(m.id,'ask',cut(o.ask,200));

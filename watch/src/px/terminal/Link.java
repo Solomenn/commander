@@ -194,12 +194,13 @@ public final class Link extends Service {
         changed.run();
     }
 
-    /** 把 d 那天做完的步骤发给 iPhone 和 Mac；days 是有记录的日子 */
+    /** 把 d 发给 iPhone 和 Mac：d 是一天，就发那天做完的步骤；是一周、一月、一年，就发每天的记录或每月的合计，还有整段的合计。days 是有记录的日子 */
     private void log(String d) {
         Log.dirty.remove(d);
         try {
-            java.util.List<String> ps = Tasks.zip(Log.day(st, d).put("days", new JSONArray(Log.days(st))).toString());
-            String id = "l" + SystemClock.elapsedRealtime();
+            JSONObject o = Character.isDigit(d.charAt(0)) ? Log.day(st, d) : Log.range(st, d);
+            java.util.List<String> ps = Tasks.zip(o.put("days", new JSONArray(Log.days(st))).toString());
+            String id = "l" + SystemClock.elapsedRealtime() + d;
             for (int k = 0; k < ps.size(); k++) send(new JSONObject().put("t", "log").put("id", id).put("d", d).put("k", k).put("n", ps.size()).put("z", ps.get(k)));
         } catch (Exception ignored) { }
     }
@@ -296,7 +297,7 @@ public final class Link extends Service {
             if (!st.p.getBoolean("paired", false)) { st.p.edit().putBoolean("paired", true).apply(); changed.run(); }
             switch (m.optString("t")) {
                 case "hi":
-                    send(new JSONObject().put("t", "on").put("id", id).put("m", st.p.getString("model", "")).put("v", 4));       // 2：认识 back 和 seat；3：back 也管做完的固定任务；4：记每天做完的步骤
+                    send(new JSONObject().put("t", "on").put("id", id).put("m", st.p.getString("model", "")).put("v", 5));       // 2：认识 back 和 seat；3：back 也管做完的固定任务；4：记每天做完的步骤；5：有周、月、年
                     Tasks.late(st);
                     if (m.optInt("rev", -1) != st.p.getInt("rev", 0)) sync();
                     break;
@@ -332,7 +333,7 @@ public final class Link extends Service {
                     if (m.optString("k").equals("vib")) buzz(this, 0, 90, 70, 90, 70, 260);
                     if (m.optString("k").equals("snd")) beep.decode(0, 260);
                     break;
-                case "log": log(x); break;                           // 网页要看这一天
+                case "log": log(x); break;                           // 网页要看这一天，或这一周、月、年
                 case "used": Log.set(st, m.optString("d"), x, m.optInt("m", 1)); log(m.optString("d")); break;
                 case "pause": Tasks.pause(st, m.optBoolean("v")); sync(id); break;
                 case "cfg":

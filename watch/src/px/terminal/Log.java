@@ -18,6 +18,9 @@ final class Log {
     /** 改过、还没发给 iPhone 和 Mac 的那几天 */
     static final Set<String> dirty = Collections.synchronizedSet(new TreeSet<>());
 
+    /** 存过几次。手表的页面看它变没变，决定要不要重新算 */
+    static volatile int stamp;
+
     static long now() { Long t = AT.get(); return t == null ? System.currentTimeMillis() : t; }
     static String date(long t) { return new SimpleDateFormat("yyyyMMdd", Locale.CHINA).format(new Date(t)); }
     static String clock(long t) { return new SimpleDateFormat("HH:mm", Locale.CHINA).format(new Date(t)); }
@@ -34,10 +37,12 @@ final class Log {
     static synchronized void save(Store st, String day, JSONObject o) {
         try {
             st.logs.mkdirs();
+            if (o.optJSONArray("l") == null || o.optJSONArray("l").length() == 0) { file(st, day).delete(); dirty.add(day); stamp++; return; }   // 都取消了，这天就没有记录
             File t = new File(st.logs, day + ".tmp");
             Files.write(t.toPath(), o.toString().getBytes(StandardCharsets.UTF_8));
             t.renameTo(file(st, day));
             dirty.add(day);
+            stamp++;
         } catch (Exception ignored) { }
     }
 
@@ -45,9 +50,93 @@ final class Log {
     static List<String> days(Store st) {
         List<String> l = new ArrayList<>();
         String[] f = st.logs.list();
-        if (f != null) for (String x : f) if (x.endsWith(".json")) l.add(x.substring(0, x.length() - 5));
+        if (f != null) for (String x : f) if (x.matches("\\d{8}\\.json")) l.add(x.substring(0, x.length() - 5));
         Collections.sort(l);
         return l;
+    }
+
+    // ---- 周、月、年 ----
+
+    /** day 那天所在的周、月、年的编号；kind 是 W、M、Y，D 就是那天自己。一周从周一开始 */
+    static String key(char kind, String day) {
+        if (kind == 'D') return day;
+        if (kind != 'W') return kind + day.substring(0, kind == 'M' ? 6 : 4);
+        Calendar c = Calendar.getInstance();
+        c.clear();
+        c.set(Integer.parseInt(day.substring(0, 4)), Integer.parseInt(day.substring(4, 6)) - 1, Integer.parseInt(day.substring(6)));
+        c.add(Calendar.DATE, -(c.get(Calendar.DAY_OF_WEEK) + 5) % 7);
+        return "W" + date(c.getTimeInMillis());
+    }
+
+    /** 一周、一月、一年：r 从早到晚，周和月一项是一天，d 哪天，l 那天的记录；年一项是一个月，d 哪月，n 几步，e 做完几件事，ms 用了多少毫秒。tot 是整段的合计 */
+    static JSONObject range(Store st, String key) {
+        JSONObject o = new JSONObject();
+        try {
+            char kind = key.charAt(0);
+            JSONArray r = new JSONArray(), all = new JSONArray();
+            JSONObject now = null;
+            for (String x : days(st)) {
+                if (!key(kind, x).equals(key)) continue;
+                JSONObject d = day(st, x);
+                if (total(d).isEmpty()) continue;
+                JSONArray l = d.getJSONArray("l");
+                if (kind != 'Y') r.put(new JSONObject().put("d", x).put("l", l));
+                else if (now == null || !now.optString("d").equals(x.substring(0, 6))) r.put(now = new JSONObject().put("d", x.substring(0, 6)).put("n", 0).put("e", 0).put("ms", 0));
+                for (int k = 0; k < l.length(); k++) {
+                    JSONObject q = l.getJSONObject(k);
+                    all.put(q);
+                    if (kind == 'Y' && !q.optString("k").equals("a")) now.put("n", now.optInt("n") + 1).put("e", now.optInt("e") + q.optInt("e")).put("ms", now.optLong("ms") + q.optLong("T") - q.optLong("w"));
+                }
+            }
+            o.put("r", r).put("tot", total(new JSONObject().put("l", all)));
+        } catch (Exception ignored) { }
+        return o;
+    }
+
+    /** 那天从 0 点起，t 是第几个小时，例如 9.5 是 9 点半 */
+    private static float hour(long t) { Calendar c = Calendar.getInstance(); c.setTimeInMillis(t); return c.get(Calendar.HOUR_OF_DAY) + c.get(Calendar.MINUTE) / 60f + c.get(Calendar.SECOND) / 3600f; }
+
+    /** 时间线：一天的记录 → 一段一段的 {从几点, 到几点, 1 在做 或 0 合上双目}。只存了几点做完、用了多久，所以从做完的时刻往前推，遇到合上双目就跳过去 */
+    static List<float[]> line(JSONArray l) {
+        List<float[]> out = new ArrayList<>();
+        List<long[]> shut = new ArrayList<>();
+        for (int k = 0; l != null && k < l.length(); k++) if (l.optJSONObject(k).optString("k").equals("a")) shut.add(0, new long[]{l.optJSONObject(k).optLong("b"), l.optJSONObject(k).optLong("at")});
+        for (int k = 0; l != null && k < l.length(); k++) {
+            JSONObject r = l.optJSONObject(k);
+            long at = r.optLong("at"), w = r.has("o") ? 0 : r.optLong("w"), left = r.optLong("T") - r.optLong("w"), to = at - w;
+            if (r.optString("k").equals("a")) { seg(out, r.optLong("b"), at, at, 0); continue; }
+            if (w > 0) seg(out, to, at, at, 0);
+            for (long[] a : shut) {
+                if (a[1] > to) continue;
+                if (left <= to - a[1]) break;
+                seg(out, a[1], to, at, 1);
+                left -= to - a[1];
+                to = a[0];
+            }
+            if (left > 0) seg(out, to - left, to, at, 1);
+        }
+        out.sort((a, b) -> Float.compare(a[2], b[2]));         // 在做的画在上面
+        return out;
+    }
+    /** 前一天的那部分不画 */
+    private static void seg(List<float[]> out, long a, long b, long at, int on) {
+        String day = date(at);
+        if (b <= a || !date(b).equals(day)) return;
+        out.add(new float[]{date(a).equals(day) ? hour(a) : 0, hour(b), on});
+    }
+
+    /** 20261228 → 12月28日，202612 → 12月 */
+    static String name(String d) { return Integer.parseInt(d.substring(4, 6)) + "月" + (d.length() > 6 ? Integer.parseInt(d.substring(6)) + "日" : ""); }
+    /** 编号 → 屏上的名字：12月28日 - 1月3日、2026年12月、2026年 */
+    static String title(String key) {
+        char k = key.charAt(0);
+        if (k == 'Y') return key.substring(1) + "年";
+        if (k == 'M') return key.substring(1, 5) + "年" + Integer.parseInt(key.substring(5)) + "月";
+        if (k != 'W') return name(key);
+        Calendar c = Calendar.getInstance();
+        c.clear();
+        c.set(Integer.parseInt(key.substring(1, 5)), Integer.parseInt(key.substring(5, 7)) - 1, Integer.parseInt(key.substring(7)) + 6);
+        return name(key.substring(1)) + " - " + name(date(c.getTimeInMillis()));
     }
 
     // ---- 计时：ls 屏上是哪一步，lb 从什么时候出现，lw 其中合上双目多少毫秒，lp 从什么时候合上双目（0 是睁着），lu 换走的步骤各用了多少毫秒 ----
