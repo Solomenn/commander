@@ -46,6 +46,12 @@ final class Llm {
             + "\n步骤：\n" + all + "\n现在是" + now + "。他说：\n" + what, "", true, "high");
     }
 
+    /** 写 day 那天的总结 */
+    static String sum(Store st, String day) throws Exception {
+        String r = call(st.p, read(st.assets.open("day.txt")), Log.tell(day, Log.day(st, day)), "").trim();
+        return r.length() > 300 ? r.substring(0, 300) : r;
+    }
+
     /** 定这个任务时他写的话；以前的任务没存，就是空的 */
     private static String words(JSONObject t) { return t.optString("w").isEmpty() ? "" : "\n他原来写的话：\n" + t.optString("w"); }
 

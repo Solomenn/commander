@@ -5,7 +5,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 
 /**
- * 最右边的设置页。一行写一样：名字和现在的值，点一下换成下一个值；时间那一行点左边的减号、右边的加号。
+ * 设置页。一行写一样：名字和现在的值，点一下换成下一个值；时间那一行点左边的减号、右边的加号。
  * 改了马上生效，iPhone 和 Mac 上也跟着变。
  */
 final class Sets extends Page {

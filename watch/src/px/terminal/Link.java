@@ -162,6 +162,7 @@ public final class Link extends Service {
         if (Tasks.nudge(st) || ring == 2) announce();
         else if (late == 2 && st.set("nud") > 0) buzz(this, 0, 120, 90, 120);   // 倒计时走完：短震两下
         alarm();
+        sum();
         if (loop == null) { loop = new Thread(this::run, "link"); loop.start(); }
         else if (SystemClock.elapsedRealtime() - lastLine > 100000) { cpu.acquire(20000); reconnect(); }
         return START_STICKY;
@@ -188,8 +189,34 @@ public final class Link extends Service {
             for (int k = 0; k < ps.size(); k++) send(new JSONObject().put("t", "tasks").put("rev", st.p.getInt("rev", 0))
                 .put("k", k).put("n", ps.size()).put("z", ps.get(k)).put("pause", Tasks.paused(st)).put("ack", ack).put("set", st.sets()).put("fate", Tasks.fate(st)));
         } catch (Exception ignored) { }
+        for (String d : new ArrayList<>(Log.dirty)) log(d);
         alarm();
         changed.run();
+    }
+
+    /** 把 d 那天做完的步骤发给 iPhone 和 Mac；days 是有记录的日子 */
+    private void log(String d) {
+        Log.dirty.remove(d);
+        try {
+            java.util.List<String> ps = Tasks.zip(Log.day(st, d).put("days", new JSONArray(Log.days(st))).toString());
+            String id = "l" + SystemClock.elapsedRealtime();
+            for (int k = 0; k < ps.size(); k++) send(new JSONObject().put("t", "log").put("id", id).put("d", d).put("k", k).put("n", ps.size()).put("z", ps.get(k)));
+        } catch (Exception ignored) { }
+    }
+
+    private boolean summing;
+    /** 过了一天，让 LLM 写前一天的总结。连不上时下次再试，LLM 出错最多试 3 次 */
+    private void sum() {
+        String d = Log.unsummed(st);
+        if (d == null || summing || !online || st.p.getString("model", "").isEmpty() || st.p.getString("sumDay", "").equals(d) && st.p.getInt("sumTry", 0) >= 3) return;
+        st.p.edit().putInt("sumTry", st.p.getString("sumDay", "").equals(d) ? st.p.getInt("sumTry", 0) + 1 : 1).putString("sumDay", d).apply();
+        summing = true;
+        cpu.acquire(120000);
+        llm.execute(() -> {
+            try { String x = Llm.sum(st, d); synchronized (Log.class) { Log.save(st, d, Log.day(st, d).put("sum", x)); } log(d); }
+            catch (Exception ignored) { }
+            summing = false;
+        });
     }
 
     /** 把编号是 s 的一步拆小。id 是 iPhone 或 Mac 发来的消息编号 */
@@ -264,10 +291,12 @@ public final class Link extends Service {
 
         try {
             String id = m.optString("id"), x = m.optString("x");
+            long at = m.optLong("at"), now = System.currentTimeMillis();
+            if (at > now - 12 * 3600000L && at < now) Log.AT.set(at);
             if (!st.p.getBoolean("paired", false)) { st.p.edit().putBoolean("paired", true).apply(); changed.run(); }
             switch (m.optString("t")) {
                 case "hi":
-                    send(new JSONObject().put("t", "on").put("id", id).put("m", st.p.getString("model", "")).put("v", 3));       // 2：认识 back 和 seat；3：back 也管做完的固定任务
+                    send(new JSONObject().put("t", "on").put("id", id).put("m", st.p.getString("model", "")).put("v", 4));       // 2：认识 back 和 seat；3：back 也管做完的固定任务；4：记每天做完的步骤
                     Tasks.late(st);
                     if (m.optInt("rev", -1) != st.p.getInt("rev", 0)) sync();
                     break;
@@ -303,6 +332,8 @@ public final class Link extends Service {
                     if (m.optString("k").equals("vib")) buzz(this, 0, 90, 70, 90, 70, 260);
                     if (m.optString("k").equals("snd")) beep.decode(0, 260);
                     break;
+                case "log": log(x); break;                           // 网页要看这一天
+                case "used": Log.set(st, m.optString("d"), x, m.optInt("m", 1)); log(m.optString("d")); break;
                 case "pause": Tasks.pause(st, m.optBoolean("v")); sync(id); break;
                 case "cfg":
                     SharedPreferences.Editor e = st.p.edit().putString("base", m.optString("base").trim()).putString("model", m.optString("model").trim());
@@ -313,7 +344,8 @@ public final class Link extends Service {
                         catch (Exception ex) { state(id, "err", why(ex)); }
                     });
             }
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) {
+        } finally { Log.AT.remove(); }
     }
 
     private static String why(Exception e) {

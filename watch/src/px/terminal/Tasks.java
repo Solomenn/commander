@@ -214,6 +214,7 @@ final class Tasks {
                 if (!x.optString("s").equals(s) || !x.optBoolean("d")) continue;
                 x.remove("d");
                 t.put("i", j);
+                Log.undo(st, s);
                 grace(st, -1);
                 save(st, a);
                 return;
@@ -239,7 +240,7 @@ final class Tasks {
                 return true;
             }
             String next = now.optString("s");
-            if (at == t.optInt("i")) { l.getJSONObject(at).put("d", true); next = l.getJSONObject(next(t)).optString("s"); }
+            if (at == t.optInt("i")) { l.getJSONObject(at).put("d", true); next = l.getJSONObject(next(t)).optString("s"); l.getJSONObject(at).remove("d"); }
             seat(st, id, next, k, s);
             return false;
         }
@@ -255,7 +256,7 @@ final class Tasks {
         for (int j = 0; j < l.length(); j++) if (l.getJSONObject(j).optString("s").equals(s) && !l.getJSONObject(j).optBoolean("d")) t.put("i", j);
         for (int j = 0; !d.isEmpty() && j < l.length(); j++) {
             JSONObject x = l.getJSONObject(j);
-            if (x.optString("s").equals(d) && !x.optBoolean("d") && j != t.optInt("i")) { x.put("d", true); grace(st, 1); }
+            if (x.optString("s").equals(d) && !x.optBoolean("d") && j != t.optInt("i")) { x.put("d", true); Log.done(st, t, x, false); grace(st, 1); }
         }
         int at = Math.max(0, Math.min(to, a.length()));
         for (int k = 0; k <= a.length(); k++) { if (k == at) b.put(t); if (k < a.length()) b.put(a.get(k)); }
@@ -313,6 +314,8 @@ final class Tasks {
 
     /** 换了一步，或到了新的一天：从现在重新倒计时。合上双目时记下是哪一步（fhs）、已经用了多少毫秒（fhu），睁开时还是这一步，就接着走 */
     private static boolean track(Store st) {
+        JSONObject on = stepOf(head(st));
+        Log.track(st, on == null ? "" : on.optString("s"), paused(st));
         JSONObject s = step(st);
         String now = s == null ? "" : s.optString("s"), day = today();
         boolean fresh = !day.equals(st.p.getString("fday", ""));
@@ -429,6 +432,7 @@ final class Tasks {
             if (now == null || !now.optString("s").equals(s)) return false;
             String was = t.toString();
             now.put("d", true);
+            Log.done(st, t, now, next(t) < 0);
             t.put("did", System.currentTimeMillis());
             track(st);
             grace(st, 1);
@@ -466,7 +470,7 @@ final class Tasks {
         if (at < 0) r.put(t);                                 // 本来就在做完的那些里
         rest(st, r);
         for (int k = 0; k <= a.length(); k++) { if (k == at) b.put(t); if (k < a.length()) b.put(a.get(k)); }
-        if (st.p.getBoolean("goneDone", false)) grace(st, -1);
+        if (st.p.getBoolean("goneDone", false)) { Log.undo(st, stepOf(t).optString("s")); grace(st, -1); }
         st.p.edit().remove("gone").apply();
         st.unsay();
         save(st, b);
@@ -533,7 +537,7 @@ final class Tasks {
             JSONObject t = a.getJSONObject(k);
             if (!t.optString("id").equals(id)) continue;
             JSONArray l = t.getJSONArray("steps");
-            for (int j = 0; j < l.length(); j++) if (l.getJSONObject(j).optString("s").equals(s)) { if (l.getJSONObject(j).remove("d") != null) grace(st, -1); t.put("i", j); }
+            for (int j = 0; j < l.length(); j++) if (l.getJSONObject(j).optString("s").equals(s)) { if (l.getJSONObject(j).remove("d") != null) { Log.undo(st, s); grace(st, -1); } t.put("i", j); }
             save(st, a);
             first(st, id);
             return;
@@ -642,7 +646,10 @@ final class Tasks {
     /** 发给 iPhone 和 Mac 的任务表：压缩后切成几份，每份加密后不超过中转站一条消息的 4096 字节 */
     static List<String> parts(Store st) throws Exception {
         JSONArray r = rest(st);
-        String x = r.length() == 0 ? all(st).toString() : new JSONObject().put("a", all(st)).put("rest", r).toString();
+        return zip(r.length() == 0 ? all(st).toString() : new JSONObject().put("a", all(st)).put("rest", r).toString());
+    }
+
+    static List<String> zip(String x) throws Exception {
         java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
         try (java.util.zip.DeflaterOutputStream d = new java.util.zip.DeflaterOutputStream(o)) { d.write(x.getBytes(StandardCharsets.UTF_8)); }
         String z = android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP);

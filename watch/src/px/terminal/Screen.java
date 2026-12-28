@@ -35,7 +35,7 @@ final class Screen extends View {
     /** 每条指令破译时的震动：出现时重震一下，逐字定住时轻轻地一下一下，全部定住时再重震一下（到 BODY1 为止） */
     private static final long[] DECODE = {0, 180, 1070, 25, 275, 25, 275, 25, 275, 25, 275, 25, 275, 25, 275, 25, 225, 260};
 
-    private static final String[] FLOWER = {
+    static final String[] FLOWER = {
         ".............#.............",
         "............###............",
         "...........#####...........",
@@ -89,7 +89,7 @@ final class Screen extends View {
     private final Stream stream;
 
     // ---- 左右三页：0 是终端，1 是任务，2 是设置。向左滑到下一页，向右滑或按返回键回上一页；页面跟着手指走，松手停在近的一页 ----
-    private Page[] pages;                                     // 任务、设置
+    private Page[] pages;                                     // 任务、设置、今天做完的
     private float page, from;                                 // 现在在第几页，滑到一半就是小数；手指按下时在第几页
     private int axis;                                         // 这次手指往哪边动：0 还没定，1 左右翻页，2 上下
     private float x0, y0, yPrev;
@@ -105,7 +105,7 @@ final class Screen extends View {
         pixel = Typeface.createFromAsset(c.getAssets(), "pixel.otf");
         this.st = st;
         stream = new Stream(pixel);
-        pages = new Page[]{new Todo(this, st, pixel), new Sets(this, st, pixel)};
+        pages = new Page[]{new Todo(this, st, pixel), new Sets(this, st, pixel), new Today(this, st, pixel)};
         g = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
             @Override public boolean onSingleTapUp(MotionEvent e) { tap(); return true; }

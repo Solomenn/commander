@@ -20,6 +20,7 @@ final class Store {
     private static Store one;
     final SharedPreferences p;
     final android.content.res.AssetManager assets;
+    final java.io.File logs;                                  // 每天做完的步骤，一天一个文件
 
     static synchronized Store get(Context c) {
         if (one == null) one = new Store(c.getApplicationContext());
@@ -29,6 +30,7 @@ final class Store {
     private Store(Context c) {
         p = c.getSharedPreferences("px", 0);
         assets = c.getAssets();
+        logs = new java.io.File(c.getFilesDir(), "log");
         if (p.contains("mem")) p.edit().remove("mem").remove("mrev").remove("mrevSent").apply();     // 旧版的记忆：不用了，清掉
         if (!p.contains("secret")) {
             byte[] b = new byte[16];
