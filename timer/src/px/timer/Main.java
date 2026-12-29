@@ -30,8 +30,8 @@ public final class Main extends Activity {
 
     @Override public void onBackPressed() { if (!face.back()) super.onBackPressed(); }
 
-    /** 用手表自己的输入法写固定的名字，写好交给 done；空着就是不要名字 */
-    void name(java.util.function.Consumer<String> done) {
+    /** 用手表自己的输入法写任务的名字，was 是已经写了的，写好交给 done；空着就是不要名字 */
+    void name(String was, java.util.function.Consumer<String> done) {
         float u = getResources().getDisplayMetrics().widthPixels / 466f;
         Dialog d = new Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
         LinearLayout l = new LinearLayout(this);
@@ -41,6 +41,7 @@ public final class Main extends Activity {
         l.setPadding(Math.round(80 * u), Math.round(90 * u), Math.round(80 * u), 0);
         EditText e = new EditText(this);
         e.setHint("_");
+        e.setText(was);
         e.setSingleLine();
         e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(12)});
         e.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
@@ -57,6 +58,7 @@ public final class Main extends Activity {
         d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         d.show();
+        e.setSelection(e.length());
         e.requestFocus();
     }
 

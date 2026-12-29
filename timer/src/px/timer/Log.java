@@ -30,10 +30,11 @@ final class Log {
         l.sort(Collections.reverseOrder());
         return l;
     }
-    void add(String name, JSONArray g, long at, boolean cut) {
+    /** 记一次，返回记了多少毫秒；太短没记就是 0 */
+    long add(String name, JSONArray g, long at, boolean cut) {
         long ms = 0;
         for (int k = 0; k < g.length(); k++) ms += g.optJSONArray(k).optLong(1) - g.optJSONArray(k).optLong(0);
-        if (ms < LEAST) return;
+        if (ms < LEAST) return 0;
         try {
             JSONObject o = new JSONObject().put("t", name).put("at", at).put("ms", ms).put("g", g);
             if (cut) o.put("x", 1);
@@ -43,6 +44,7 @@ final class Log {
             n.renameTo(f);
             stamp++;
         } catch (Exception ignored) { }
+        return ms;
     }
 
     /** 25分、1小时5分、40秒 */

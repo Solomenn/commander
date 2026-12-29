@@ -3,7 +3,7 @@ package px.timer;
 import android.content.*;
 
 /**
- * 三种计时，各走各的，存在手表上。k：0 倒计时，1 正计时，2 番茄钟；3 是固定那一页，它自己不走，点了哪个就交给倒计时去走。
+ * 三种计时，各走各的，存在手表上。k：0 倒计时，1 正计时，2 番茄钟。选中了哪个任务，走的时间就记在哪个任务上。
  * 存的是几点几分到头（正计时是从几点几分开始），不是一秒一秒数，所以熄屏、退出、重启都不会不准。
  */
 final class Clock {
@@ -13,7 +13,24 @@ final class Clock {
     static java.util.function.LongSupplier now = System::currentTimeMillis;      // 现在几点；测试时换成能快进的
     private final SharedPreferences p;
     private final Log log;
-    Clock(Context c) { p = c.getSharedPreferences("t", 0); log = new Log(c); for (int k = 0; k < 4; k += 3) { if (pick(k, 0) > 59) p.edit().putInt("n" + k + 2, pick(k, 0) / 60).putInt("n" + k + 0, pick(k, 0) % 60).commit(); if (short0(k) && pick(k, 1) == 0) p.edit().putInt("n" + k + 1, 5).commit(); } }      // 以前没有小时，存的是 90 分：换成 1 小时 30 分
+    Clock(Context c) { p = c.getSharedPreferences("t", 0); log = new Log(c); old(); if (pick(0, 0) > 59) p.edit().putInt("n02", pick(0, 0) / 60).putInt("n00", pick(0, 0) % 60).commit(); if (short0() && pick(0, 1) == 0) p.edit().putInt("n01", 5).commit(); }      // 以前没有小时，存的是 90 分：换成 1 小时 30 分
+
+    /** 以前存的任务没有编号，也没记花了多久：补上，花了多久从记录里按名字加起来。以前存的时长不用了 */
+    private void old() {
+        org.json.JSONArray l = tasks();
+        boolean hit = false;
+        for (int j = 0; j < l.length(); j++) {
+            org.json.JSONObject o = l.optJSONObject(j);
+            if (o.has("used")) continue;
+            long ms = 0;
+            for (String d : log.days()) { org.json.JSONArray q = log.read(d); for (int i = 0; i < q.length(); i++) if (!o.optString("t").isEmpty() && o.optString("t").equals(q.optJSONObject(i).optString("t"))) ms += q.optJSONObject(i).optLong("ms"); }
+            try { if (!o.has("id")) o.put("id", id()); o.put("used", ms); } catch (org.json.JSONException ignored) { }
+            for (String x : new String[]{"ms", "k", "f", "r"}) o.remove(x);
+            hit = true;
+        }
+        if (hit) p.edit().putString("fixed", l.toString()).remove("name").remove("len").commit();
+    }
+    private static String id() { return java.util.UUID.randomUUID().toString().substring(0, 8); }
 
     /** 设置里选的。vib 震动：0 关 1 轻 2 重；snd 声音：0 关 1 开；lit 开着时屏幕常亮：0 关 1 开；long 第四个专注后面休息几分钟 */
     int set(String x) { return p.getInt("set_" + x, x.equals("vib") ? 2 : x.equals("lit") ? 1 : x.equals("long") ? 15 : 0); }
@@ -38,7 +55,7 @@ final class Clock {
     private void note(int k, long t, boolean cut) {
         to(k, t);
         org.json.JSONArray g = runs(k), a = g.optJSONArray(g.length() - 1);
-        if (a != null && !(k == 2 && rest())) log.add(k == 0 ? name().isEmpty() ? "倒计时" : name() : k == 1 ? "正计时" : "专注", g, a.optLong(1), cut);
+        if (a != null && !(k == 2 && rest())) used(log.add(!name().isEmpty() ? name() : k == 0 ? "倒计时" : k == 1 ? "正计时" : "专注", g, a.optLong(1), cut));
         p.edit().remove("g" + k).commit();
     }
 
@@ -98,15 +115,15 @@ final class Clock {
         for (int i = 0; g != null && i < g.length(); i++) { org.json.JSONArray a = g.optJSONArray(i); l.add(new long[]{a.optLong(0), a.optLong(1, now)}); }
     }
 
-    // ---- 选好的长短：倒计时和固定是分、秒、时，番茄钟是专注几分、休息几分 ----
-    private static final int[][] FIRST = {{5, 0, 0}, null, {25, 5}, {10, 0, 0}}, STEP = {{1, 5, 1}, null, {5, 1}, {1, 5, 1}}, LOW = {{0, 0, 0}, null, {5, 1}, {0, 0, 0}}, HIGH = {{59, 55, 23}, null, {90, 30}, {59, 55, 23}};
-    /** 倒计时、固定选的是 0 小时 0 分吗 */
-    private boolean short0(int k) { return pick(k, 0) == 0 && pick(k, 2) == 0; }
+    // ---- 选好的长短：倒计时是分、秒、时，番茄钟是专注几分、休息几分 ----
+    private static final int[][] FIRST = {{5, 0, 0}, null, {25, 5}}, STEP = {{1, 5, 1}, null, {5, 1}}, LOW = {{0, 0, 0}, null, {5, 1}}, HIGH = {{59, 55, 23}, null, {90, 30}};
+    /** 倒计时选的是 0 小时 0 分吗 */
+    private boolean short0() { return pick(0, 0) == 0 && pick(0, 2) == 0; }
     int pick(int k, int col) { return p.getInt("n" + k + col, FIRST[k][col]); }
-    /** 往下数第 d 格是多少；没有这一格就返回 -1。倒计时和固定的分、秒转着圈选；0 时 0 分时没有 0 秒，最短 5 秒 */
+    /** 往下数第 d 格是多少；没有这一格就返回 -1。倒计时的分、秒转着圈选；0 时 0 分时没有 0 秒，最短 5 秒 */
     int near(int k, int col, int d) {
         int v = pick(k, col) + d * STEP[k][col];
-        if (k != 2 && col == 1 && short0(k)) return (Math.floorMod(pick(k, 1) / 5 - 1 + d, 11) + 1) * 5;
+        if (k != 2 && col == 1 && short0()) return (Math.floorMod(pick(k, 1) / 5 - 1 + d, 11) + 1) * 5;
         if (k != 2 && col != 2) return Math.floorMod(v, 60);
         return v < LOW[k][col] || v > HIGH[k][col] ? -1 : v;
     }
@@ -125,7 +142,6 @@ final class Clock {
     int round() { return p.getInt("round", 0); }                  // 这一轮四个里的第几个，从 0 数
     /** 现在这一段多长：第四个专注后面的休息用设置里的长休息，不会比平时的休息短 */
     long whole(int k) {
-        if (k == 0 && p.getLong("len", 0) > 0) return p.getLong("len", 0);
         if (k != 2) return (pick(k, 2) * 3600 + pick(k, 0) * 60 + pick(k, 1)) * 1000L;
         return (!rest() ? pick(2, 0) : round() == 3 ? Math.max(set("long"), pick(2, 1)) : pick(2, 1)) * 60000L;
     }
@@ -161,40 +177,53 @@ final class Clock {
     synchronized void clear(int k) {
         lose(now.getAsLong());
         if (state(k) == RUN || state(k) == PAUSE) note(k, now.getAsLong(), k != 1);      // 正计时没有走完这回事，终止就是做完
-        if (k == 0) p.edit().remove("name").remove("len").commit();
         if (k == 2) p.edit().putBoolean("rest", false).putInt("round", 0).commit();
         set(k, IDLE, 0);
     }
 
-    // ---- 固定：存好名字和时长，点一下就用倒计时走，做完不消失 ----
-    /** 倒计时正在走的是不是固定 */
-    boolean fix() { return p.getLong("len", 0) > 0; }
-    /** 倒计时正在走的固定叫什么；没起名字、不是固定，就是空的 */
-    String name() { return p.getString("name", ""); }
-    org.json.JSONArray fixed() { try { return new org.json.JSONArray(p.getString("fixed", "[]")); } catch (org.json.JSONException e) { return new org.json.JSONArray(); } }
-    /** 存一个，时长是滚轮上选好的 */
-    boolean add(String t) {
-        if (whole(3) == 0) return false;
-        try { p.edit().putString("fixed", fixed().put(new org.json.JSONObject().put("t", t).put("ms", whole(3))).toString()).commit(); } catch (org.json.JSONException ignored) { }
-        return true;
+    // ---- 任务：{id 编号, t 名字, used 花了多少毫秒}。选中一个，三种计时都写着它，走的时间都记在它上面 ----
+    org.json.JSONArray tasks() { try { return new org.json.JSONArray(p.getString("fixed", "[]")); } catch (org.json.JSONException e) { return new org.json.JSONArray(); } }
+    private void tasks(org.json.JSONArray l) { p.edit().putString("fixed", l.toString()).commit(); }
+    private static int at(org.json.JSONArray l, String id) { for (int j = 0; j < l.length(); j++) if (!id.isEmpty() && l.optJSONObject(j).optString("id").equals(id)) return j; return -1; }
+    org.json.JSONObject task(String id) { org.json.JSONArray l = tasks(); return l.optJSONObject(at(l, id)); }
+    /** 选中的是哪个任务的编号；选的是“无”就是空的 */
+    String cur() { return p.getString("cur", ""); }
+    /** 选中的任务叫什么；选的是“无”就是空的 */
+    String name() { org.json.JSONObject o = task(cur()); return o == null ? "" : o.optString("t"); }
+    /** 选任务。正走着、合着双目的：到现在为止的时间先记在原来那个上，接着走的记在新选的上 */
+    synchronized void choose(String id, long now) {
+        if (id.equals(cur())) return;
+        for (int k = 0; k < 3; k++) {
+            if (state(k) != RUN && state(k) != PAUSE || k == 2 && rest()) continue;
+            note(k, k != 1 && state(k) == RUN ? Math.min(now, at(k)) : now, false);
+            if (state(k) == RUN) from(k, now);
+        }
+        p.edit().putString("cur", id).commit();
     }
-    void drop(int j) { org.json.JSONArray l = fixed(); l.remove(j); p.edit().putString("fixed", l.toString()).commit(); }
-    /** 把废止的那个 o 放回第 j 个 */
+    private void used(long ms) {
+        org.json.JSONArray l = tasks();
+        int j = at(l, cur());
+        if (j < 0 || ms == 0) return;
+        try { l.optJSONObject(j).put("used", l.optJSONObject(j).optLong("used") + ms); } catch (org.json.JSONException ignored) { }
+        tasks(l);
+    }
+    /** 任务 o 实际花了多少毫秒，正在走的也算进去 */
+    long spent(org.json.JSONObject o, long now) {
+        long ms = o.optLong("used");
+        if (o.optString("id").equals(cur())) for (int k = 0; k < 3; k++) if (!(k == 2 && rest())) { org.json.JSONArray g = runs(k); for (int i = 0; i < g.length(); i++) ms += Math.max(0, g.optJSONArray(i).optLong(1, now) - g.optJSONArray(i).optLong(0)); }
+        return ms;
+    }
+    void add(String t) { try { put(tasks().length(), new org.json.JSONObject().put("id", id()).put("t", t).put("used", 0)); } catch (org.json.JSONException ignored) { } }
+    void rename(String id, String t) { org.json.JSONArray l = tasks(); int j = at(l, id); if (j < 0) return; try { l.optJSONObject(j).put("t", t); } catch (org.json.JSONException ignored) { } tasks(l); }
+    /** 拖动排序：第 a 个挪到第 b 个 */
+    void move(int a, int b) { org.json.JSONArray l = tasks(); org.json.JSONObject o = (org.json.JSONObject) l.remove(a); if (o == null) return; tasks(l); put(b, o); }
+    /** 删除。正选着它就改成“无”。返回它原来排第几 */
+    int drop(String id, long now) { if (id.equals(cur())) choose("", now); org.json.JSONArray l = tasks(); int j = at(l, id); if (j >= 0) { l.remove(j); tasks(l); } return j; }
+    /** 把 o 放到第 j 个 */
     void put(int j, org.json.JSONObject o) {
-        org.json.JSONArray l = fixed(), n = new org.json.JSONArray();
+        org.json.JSONArray l = tasks(), n = new org.json.JSONArray();
         for (int i = 0; i <= l.length(); i++) { if (i == Math.min(j, l.length())) n.put(o); if (i < l.length()) n.put(l.opt(i)); }
-        p.edit().putString("fixed", n.toString()).commit();
-    }
-    /** 开始第 j 个。倒计时正走着、合着双目就不动它，返回 false；到点了的先收起来 */
-    synchronized boolean start(int j, long now) {
-        org.json.JSONObject o = fixed().optJSONObject(j);
-        if (o == null || state(0) == RUN || state(0) == PAUSE) return false;
-        lose(now);
-        if (state(0) != IDLE) clear(0);
-        p.edit().putString("name", o.optString("t")).putLong("len", o.optLong("ms")).commit();
-        set(0, RUN, now + o.optLong("ms"));
-        from(0, now);
-        return true;
+        tasks(n);
     }
 
     /** 到点了的往下走，返回该怎么震 */

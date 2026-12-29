@@ -2,14 +2,53 @@ package px.timer;
 
 import android.graphics.*;
 import android.os.SystemClock;
+import java.util.ArrayList;
+import java.util.Random;
 
-/** 字后面的东西，和指令终端一样：屏幕边缘的微光，扫过的亮线 */
+/** 字后面的东西，和指令终端一样：往下落的数据流，屏幕边缘的微光，扫过的亮线 */
 final class Stream {
     private static final String JUNK = "!#$%&*+/<=>?@[]^{|}~0123456789ABCDEFGHKMNPRSTVXYZ";
 
+    /** 一条往下落的字：横向位置、最下面一个字的位置、每秒落多少、有几个字、从哪个字开始 */
+    private static final class Drop { float x, y, v; int n, k; }
+
+    private final ArrayList<Drop> drops = new ArrayList<>();
+    private final Random rnd = new Random();
+    private final Paint p = new Paint();
     private Paint rim;
+    private long last;
+
+    Stream(Typeface pixel) { p.setTypeface(pixel); p.setTextAlign(Paint.Align.CENTER); }
 
     static String at(int k) { int i = Math.floorMod(k, JUNK.length()); return JUNK.substring(i, i + 1); }
+
+    /** 数据流。字很暗，越往上越淡 */
+    void fall(Canvas c, float w, float u) {
+        long now = SystemClock.uptimeMillis();
+        float dt = Math.min(.1f, (now - last) / 1000f), cell = 24 * u, row = 28 * u;
+        last = now;
+        while (drops.size() < 11) {
+            Drop d = new Drop();
+            d.x = (rnd.nextInt((int) (w / cell)) + .5f) * cell;
+            d.y = rnd.nextFloat() * w * 1.4f - w * .4f;
+            d.v = (28 + rnd.nextFloat() * 60) * u;
+            d.n = 5 + rnd.nextInt(9);
+            d.k = rnd.nextInt(999);
+            drops.add(d);
+        }
+        p.setTextSize(24 * u);
+        p.setColor(0xFF58C7DA);
+        for (Drop d : drops) {
+            d.y += d.v * dt;
+            for (int k = 0; k < d.n; k++) {
+                float y = ((int) Math.floor(d.y / row) - k) * row;
+                if (y < 0 || y > w + row) continue;
+                p.setAlpha(Math.round(255 * .17f * (1 - k / (float) d.n)));
+                c.drawText(at(d.k + k * 17 + (int) (now / 900 % 9973)), d.x, y, p);
+            }
+        }
+        drops.removeIf(d -> d.y - d.n * row > w);
+    }
 
     /** 屏幕边缘往里透的一点光 */
     void rim(Canvas c, float w) {
