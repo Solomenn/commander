@@ -81,11 +81,11 @@ final class Tasks {
     /** 正在做的留着，做完这遍再等到点；wait 是刚纺织出来的，直接去等 */
     private static synchronized void clock(Store st, String id, int c, boolean wait) throws Exception {
         JSONArray a = all(st), r = rest(st);
-        JSONObject t = take(r, id);
-        if (t != null) { keep(t, false, c); (c < 0 ? a : r).put(t); }
-        else for (int k = 0; k < a.length(); k++) {
+        JSONObject t = null;
+        for (int k = 0; k < r.length(); k++) if (r.getJSONObject(k).optString("id").equals(id)) { t = r.getJSONObject(k); keep(t, false, c); if (c < 0) a.put(r.remove(k)); break; }      // 只是换个时间：排第几不变
+        for (int k = 0; t == null && k < a.length(); k++) {
+            if (!a.getJSONObject(k).optString("id").equals(id)) continue;
             t = a.getJSONObject(k);
-            if (!t.optString("id").equals(id)) continue;
             keep(t, false, c);
             if (c >= 0 && (wait || k > 0) && !t.has("did") && count(marks(t)) == 0) { a.remove(k); r.put(t); }
             break;
@@ -287,11 +287,11 @@ final class Tasks {
         return false;
     }
 
-    /** 任务排第几、做到哪一步。撤回“换一步”、完成不是正在做的一步时用：s 是要做到的那一步；d 是要算做完的那一步，没有就是空的 */
-    static synchronized void seat(Store st, String id, String s, int to, String d) throws Exception {
+    /** 任务排第几、做到哪一步。撤回“换一步”、完成不是正在做的一步时用：s 是要做到的那一步；d 是要算做完的那一步，没有就是空的。任务不在了就不动，返回 false */
+    static synchronized boolean seat(Store st, String id, String s, int to, String d) throws Exception {
         JSONArray a = all(st), b = new JSONArray();
         JSONObject t = take(a, id);
-        if (t == null) return;
+        if (t == null) return false;
         JSONArray l = t.getJSONArray("steps");
         for (int j = 0; j < l.length(); j++) if (l.getJSONObject(j).optString("s").equals(s) && !l.getJSONObject(j).optBoolean("d")) t.put("i", j);
         for (int j = 0; !d.isEmpty() && j < l.length(); j++) {
@@ -301,6 +301,7 @@ final class Tasks {
         int at = Math.max(0, Math.min(to, a.length()));
         for (int k = 0; k <= a.length(); k++) { if (k == at) b.put(t); if (k < a.length()) b.put(a.get(k)); }
         save(st, b);
+        return true;
     }
 
     /** 撤回“重来”：放回做完的那些里 */
@@ -480,7 +481,7 @@ final class Tasks {
             grace(st, 1);
             int next = next(t);
             if (next >= 0) t.put("i", next);
-            else { a.remove(0); gone(st, was, 0); st.p.edit().putBoolean("goneDone", true).apply(); st.push("", "致... “" + t.optString("title") + "”已执行。此乃指令之意。"); if (t.has("e") || t.has("c")) rest(st, rest(st).put(again(t)));
+            else { a.remove(0); gone(st, was, 0, true); st.push("", "致... “" + t.optString("title") + "”已执行。此乃指令之意。"); if (t.has("e") || t.has("c")) rest(st, rest(st).put(again(t)));
                 if (t.has("c") && t.optLong("due") - System.currentTimeMillis() < 6 * 3600000L) { JSONArray r = rest(st); JSONObject z = r.getJSONObject(r.length() - 1); rest(st, r.put(r.length() - 1, z.put("due", next(z.optInt("c"), z.optLong("due"))))); } }   // 提前做完了，今天这个点就不再来
             save(st, a);
             return true;
@@ -497,23 +498,38 @@ final class Tasks {
         return -1;
     }
 
-    /** 记住刚做完或刚废止的任务，撤回时放回原来的位置 */
-    private static void gone(Store st, String task, int at) { st.p.edit().putString("gone", task).putInt("goneAt", at).putBoolean("goneDone", false).apply(); }
+    /** 记住刚做完或刚废止的任务，撤回时放回原来的位置。记最近 10 个：网页撤回这一个以前，手表上可能又做完或废止了另一个。at 是原来排第几，done 是做完的 */
+    private static void gone(Store st, String task, int at, boolean done) {
+        try {
+            JSONObject t = new JSONObject(task);
+            JSONArray l = goners(st);
+            forget(l, t.optString("id"));
+            l.put(new JSONObject().put("t", t).put("at", at).put("done", done));
+            while (l.length() > 10) l.remove(0);
+            st.p.edit().putString("goners", l.toString()).remove("gone").apply();
+        } catch (Exception ignored) { }
+    }
+    private static JSONArray goners(Store st) { try { return new JSONArray(st.p.getString("goners", "[]")); } catch (Exception e) { return new JSONArray(); } }
+    /** 从 l 里取出编号是 id 的那一个；没有就返回 null */
+    private static JSONObject forget(JSONArray l, String id) {
+        for (int k = 0; k < l.length(); k++) if (l.optJSONObject(k).optJSONObject("t").optString("id").equals(id)) return (JSONObject) l.remove(k);
+        return null;
+    }
 
     /** 撤回：把刚做完或刚废止的任务放回去，自动记的那一行经过也去掉 */
     static synchronized void undo(Store st, String id) throws Exception {
-        String g = st.p.getString("gone", "");
-        if (g.isEmpty()) return;
-        JSONObject t = new JSONObject(g);
-        if (!t.optString("id").equals(id)) return;
+        JSONArray l = goners(st);
+        JSONObject g = forget(l, id);
+        if (g == null || take(all(st), id) != null) return;   // 没记着；或已经在任务里了，例如固定的任务又重来了
+        JSONObject t = g.getJSONObject("t");
         JSONArray a = all(st), b = new JSONArray(), r = rest(st);
         take(r, id);
-        int at = Math.min(st.p.getInt("goneAt", 0), a.length());
+        int at = Math.min(g.optInt("at"), a.length());
         if (at < 0) r.put(t);                                 // 本来就在做完的那些里
         rest(st, r);
         for (int k = 0; k <= a.length(); k++) { if (k == at) b.put(t); if (k < a.length()) b.put(a.get(k)); }
-        if (st.p.getBoolean("goneDone", false)) { Log.undo(st, stepOf(t).optString("s")); grace(st, -1); }
-        st.p.edit().remove("gone").apply();
+        if (g.optBoolean("done")) { Log.undo(st, stepOf(t).optString("s")); grace(st, -1); }
+        st.p.edit().putString("goners", l.toString()).apply();
         st.unsay();
         save(st, b);
     }
@@ -546,11 +562,11 @@ final class Tasks {
         for (int k = 0; k < a.length(); k++) {
             JSONObject t = a.optJSONObject(k);
             if (!t.optString("id").equals(id)) continue;
-            gone(st, t.toString(), k);
+            gone(st, t.toString(), k, false);
         }
         JSONArray r = rest(st);
         JSONObject z = take(r, id);
-        if (z != null) { gone(st, z.toString(), -1); rest(st, r); save(st, a); return; }
+        if (z != null) { gone(st, z.toString(), -1, false); rest(st, r); save(st, a); return; }
         move(st, id, false);
     }
 

@@ -22,6 +22,7 @@ final class Sets extends Page {
         if (Tasks.head(st) != null) l.add("pause");
         if (Tasks.step(st) != null) l.add("time");
         for (String[] a : ALL) l.add(a[0]);
+        l.add("pair");
         return l;
     }
 
@@ -50,7 +51,8 @@ final class Sets extends Page {
                 JSONObject now = Tasks.step(st);
                 if (by == 0 || now == null) return;
                 Tasks.time(st, Tasks.head(st).optString("id"), now.optString("s"), next(now.optInt("m", 5), by));
-            } else if (r.equals("pause")) Tasks.pause(st, !Tasks.paused(st));
+            } else if (r.equals("pair")) { v.pair(); return; }
+            else if (r.equals("pause")) Tasks.pause(st, !Tasks.paused(st));
             else for (int i = 0; i < ALL.length; i++) if (ALL[i][0].equals(r)) {
                 int j = index(i), to = VALUES[i][(j + 1) % VALUES[i].length];
                 Tasks.set(st, r, to);
@@ -86,7 +88,8 @@ final class Sets extends Page {
                 row(c, "时间", Tasks.step(st).optInt("m", 5) + "分", base, on);
                 mid(c, "-", w * .17f, base, INK, on);
                 mid(c, "+", w * .83f, base, INK, on);
-            } else if (r.equals("pause")) {
+            } else if (r.equals("pair")) mid(c, "二维码", w / 2, base, INK, on);
+            else if (r.equals("pause")) {
                 String t = Tasks.paused(st) ? "睁开双目" : "合上双目";
                 mid(c, t, w / 2, base, INK, on);
             } else for (int i = 0; i < ALL.length; i++) if (ALL[i][0].equals(r)) row(c, ALL[i][1], ALL[i][2 + index(i)], base, on);

@@ -17,7 +17,7 @@ import java.util.Random;
 
 /**
  * 整块圆屏。五种画面：
- *   PAIR   没配对：二维码
+ *   PAIR   没配对，或在设置页点了二维码
  *   IDLE   没有指令，或暂停着：像素花 + "- Click to Receive -"
  *   RECV   指令到了还没看：像素花 + "- Click to Receive -"，点一下开始破译
  *   TEXT   正在做的一步，或任务做完的那句话（按住 1 秒就完成这一步，上方一排方块是第几步）：满屏乱码 → 正文逐字定住，末尾光标闪烁
@@ -77,6 +77,8 @@ final class Screen extends View {
     private static final int BYE = 5000;                      // 任务做完的那句话，破译完多少毫秒后自己收起
     private final Runnable full = this::full, settle = this::settle;
     private boolean showPair;
+    /** 设置页点了二维码：翻回终端，显示配对二维码，点一下收起 */
+    void pair() { showPair = true; mode = PAIR; did = SystemClock.uptimeMillis(); turn(0, true); invalidate(); }
     private QrCode qr;
     private JSONObject step;                                  // 屏上显示的是哪一步；显示做完的那句话时是 null
     private String text = "";
@@ -109,7 +111,7 @@ final class Screen extends View {
             @Override public boolean onDown(MotionEvent e) { return true; }
             @Override public boolean onSingleTapUp(MotionEvent e) { tap(); return true; }
             @Override public void onLongPress(MotionEvent e) {
-                showPair = true; mode = PAIR; invalidate();
+                // 没有任务时按住：什么都不做。连着按满完成步骤，做完最后一步后常会多按一下
             }
             @Override public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) { scroll(dy); return true; }
         });
@@ -227,7 +229,7 @@ final class Screen extends View {
                 int to = vx < -w * .8f || far && page > from ? (int) Math.ceil(page) : vx > w * .8f || far ? (int) Math.floor(page) : Math.round(from);
                 turn(to, true);
             } else if (axis == 3) q.drop(up);
-            else if (q != null) { if (axis == 0 && up) q.tap(e.getX(), e.getY()); else q.release(); }
+            else if (q != null) { if (axis == 0 && up && !twice()) q.tap(e.getX(), e.getY()); else q.release(); }
         }
         return axis == 1 || from != 0;
     }
@@ -242,7 +244,7 @@ final class Screen extends View {
     /**
      * 显示正文时，袖子、手掌蹭到什么也不发生，只有滚动长文有效。
      * 按住任意位置 HOLD 毫秒：显示的是步骤 → 完成；显示的是做完的那句话 → 收起。屏上是 _CLEAR_ 时又按住 → 0.2 秒后换出下一步，接着按满 HOLD 毫秒就完成它；没按满就松手，停在下一步。
-     * 合上双目时按满 → 睁开，点一下也是。没有任务时长按 → 调出二维码。
+     * 合上双目时按满 → 睁开，点一下也是。没有任务时长按 → 没反应。
      */
     @Override public boolean onTouchEvent(MotionEvent e) {
         int a = e.getActionMasked();
@@ -288,7 +290,7 @@ final class Screen extends View {
             setSystemGestureExclusionRects(java.util.Collections.singletonList(new Rect(0, 0, r - l, b - t)));
     }
 
-    boolean locked() { return looking.isEmpty() && mode == TEXT && locks(); }
+    boolean locked() { return looking.isEmpty() && (mode == TEXT || mode == CLEAR) && locks(); }
 
     /** 设置里开着锁屏吗。开着时返回键不起作用；关着时，做完的那句话点一下就收起 */
     private boolean locks() { return st.set("lock") > 0; }
@@ -401,6 +403,8 @@ final class Screen extends View {
         begin("致... " + now.optString("x"));
     }
 
+    private long did = -9999;                                 // 上一次点一下就翻了页是什么时候：连点了两下，第二下不算，不会点到新那一页上的东西
+    private boolean twice() { return SystemClock.uptimeMillis() - did < 500; }
     private void tap() {
         switch (mode) {
             case RECV:
@@ -408,7 +412,7 @@ final class Screen extends View {
                 open();
                 break;
             case IDLE:                                        // 暂停着：点一下接着做；没有任务：翻到任务页，在那里纺织
-                if (Tasks.head(st) == null) { if (st.p.getBoolean("paired", false)) turn(1, true); break; }
+                if (Tasks.head(st) == null) { if (st.p.getBoolean("paired", false)) { did = SystemClock.uptimeMillis(); turn(1, true); } break; }
                 if (!Tasks.paused(st)) break;
                 Tasks.pause(st, false);
                 Link.act(getContext(), "sync", "");
@@ -419,7 +423,7 @@ final class Screen extends View {
                 if (!locks() && step == null) leave();
                 break;
             case PAIR:
-                if (st.p.getBoolean("paired", false)) { showPair = false; mode = IDLE; refresh(); }
+                if (!twice() && st.p.getBoolean("paired", false)) { showPair = false; mode = IDLE; refresh(); }
         }
     }
 

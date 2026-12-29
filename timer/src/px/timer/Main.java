@@ -18,9 +18,14 @@ public final class Main extends Activity {
         super.onCreate(b);
         face = new Face(this);
         setContentView(face);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);      // 和指令终端一样：开着时屏幕不自己熄
+        lit();
     }
-    @Override protected void onResume() { super.onResume(); Ring.changed = () -> runOnUiThread(face::refresh); Ring.act(this, "check"); face.refresh(); }
+    /** 开着时屏幕自己熄不熄，看设置里的常亮 */
+    void lit() {
+        if (new Clock(this).set("lit") == 1) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+    @Override protected void onResume() { super.onResume(); Ring.changed = () -> runOnUiThread(face::refresh); Ring.act(this, "check"); face.wake(); face.refresh(); }
     @Override protected void onPause() { Ring.changed = () -> { }; face.cancel(); super.onPause(); }
 
     @Override public void onBackPressed() { if (!face.back()) super.onBackPressed(); }

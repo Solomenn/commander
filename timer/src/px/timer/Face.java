@@ -8,18 +8,18 @@ import android.view.*;
 import android.view.animation.DecelerateInterpolator;
 
 /**
- * 整块圆屏，左右五页：倒计时、正计时、番茄钟、固定、记录。样子和指令终端一样：开始时满屏乱码，数字逐个定住；到点是 _CLEAR_，落一朵花。
+ * 整块圆屏，左右六页：倒计时、正计时、番茄钟、固定、设置、记录。样子和指令终端一样：开始时满屏乱码，数字逐个定住；到点是 _CLEAR_，落一朵花。
  * 走着时花下面有一根短线，和指令终端一样越走越短，剩不到六分之一变红。
  * 一屏只有三样：上面一行字，中间的时间，下面一朵花。
- * 点一下：开始，暂停后接着走；走着时点了没反应，不怕蹭到。
- * 按住，边上的圆圈跑满一圈（1 秒），分两次：第一次是合上双目；再按一次，字变成“终止”，按满就终止。番茄钟休息时终止，只结束这次休息。
+ * 点一下：开始；合上双目时接着走。走着时点了没反应，不怕蹭到。
+ * 按住，边上的圆圈跑满一圈（1 秒）：走着就合上双目，合上双目就接着走。终止故意做得难一点，免得随手放弃：合上双目时往上滑，最底下才出来 ×，4 秒后自己收起；按住 × 3 秒，圆圈跑满才终止，中途松手不算。正计时停下来就是做完，× 直接露着，点一下就收尾。刚开始不到 10 秒是点错了，按满一圈就当没开始过。番茄钟休息时终止，只结束这次休息。
  * 固定那一页：点一下就开始，按满一圈是废止，那一行变成“撤回”，留 20 秒；加号是新存一个。没开始时上下滑或转表冠选长短。左右滑，或点上面那行字的左边、右边，换一种。
  */
 final class Face extends View {
     private static final int INK = 0xFFD6FFFF, CYAN = 0xFF7DF0F5, NAME = 0xFF4FA9B6, GLOW = 0xFF12B4DC, DIM = 0xFF3A7683, TRACK = 0xFF12303A, RED = 0xFFFF6A5E, REST = 0xFF5DBBFF, GOLD = 0xFFD2AB5E;
     private static final int ROW = 72;                        // 滚轮一格多高
     private static final String[] WORDS = {"倒计时", "正计时", "番茄钟", "固定", "记录"};
-    private static final int FIX = 3, LAST = 4;               // 固定那一页，最后的记录那一页
+    private static final int FIX = 3, SET = 4, LOG = 5, LAST = LOG;      // 固定、设置、最后的记录那一页
     private static final int HOLD = 1000;
     static final String[] FLOWER = {
         ".............#.............",
@@ -56,12 +56,12 @@ final class Face extends View {
     private ValueAnimator glide;
     private int axis;                                         // 手指往哪边动：0 还没定，1 左右翻页，2 上下选数，3 已经用掉了
     private float x0, y0, yLast, turn;
-    private final int[] col = new int[5];                     // 表冠转哪一列：最后碰过的那一列
+    private final int[] col = new int[LAST + 1];                     // 表冠转哪一列：最后碰过的那一列
     private float slip;                                       // 选数时，离正中间差几格
     private long heldAt;
     private VelocityTracker speed;
-    private final long[] t0 = {-9999, -9999, -9999, -9999, -9999};          // 每一页什么时候开始从乱码里定住
-    private final int[] seen = {-1, -1, -1, -1, -1};                  // 画面上是哪种状态，变了就从乱码里重新定住
+    private final long[] t0 = {-9999, -9999, -9999, -9999, -9999, -9999};          // 每一页什么时候开始从乱码里定住
+    private final int[] seen = {-1, -1, -1, -1, -1, -1};                  // 画面上是哪种状态，变了就从乱码里重新定住
     private final Runnable full = this::full;
 
     Face(Context c) {
@@ -75,13 +75,19 @@ final class Face extends View {
     private int u() { return Math.max(1, Math.round(getWidth() / 466f)); }
     private int here() { return Math.round(page); }
     /** 能选长短吗：没开始的倒计时和番茄钟，正在新存的固定 */
-    private boolean pickable(int n) { return n == LAST ? false : n == FIX ? naming != null : n != 1 && k.state(n) == Clock.IDLE; }
+    private boolean pickable(int n) { return n > FIX ? false : n == FIX ? naming != null : n != 1 && k.state(n) == Clock.IDLE; }
 
-    /** 有到点的：翻到那一页 */
+    /** 有刚到点的：翻到那一页。番茄钟专注完了，可是倒计时正一直震着：不翻 */
     void refresh() {
-        for (int n = 0; n < 3; n += 2) if (seen[n] == Clock.RUN && k.state(n) == Clock.OVER || seen[n] == -1 && k.state(n) == Clock.OVER) { if (glide != null) glide.cancel(); go(n, false); }
+        int n = k.ended();
+        if (n >= 0) {
+            k.ended(-1);
+            if (!(n == 2 && k.rest() && Ring.ringing)) { if (glide != null) glide.cancel(); cancel(); axis = 3; go(n, false); }      // 到点时手指正按着：松手不算点了
+        }
         invalidate();
     }
+    /** 画面重新打开：翻到在走的那一页，没有在走的就翻到合着双目的那一页。正在新存固定时不翻 */
+    void wake() { int n = naming != null ? here() : k.where(here()); if (n != here()) go(n, false); }
 
     private void go(int n, boolean slide) {
         getContext().getSharedPreferences("t", 0).edit().putInt("page", n).apply();
@@ -93,7 +99,7 @@ final class Face extends View {
         glide.start();
     }
 
-    void cancel() { heldAt = 0; removeCallbacks(full); }
+    void cancel() { if (ending) shown = SystemClock.uptimeMillis(); ending = wrong = false; heldAt = 0; removeCallbacks(full); }
 
     /** 滚轮转 d 格，画面从原来的地方滑过去；到头就停。返回转了几格 */
     private int roll(int n, int d) {
@@ -104,20 +110,40 @@ final class Face extends View {
         return k0;
     }
 
-    /** 按满一圈。走着：合上双目；合上双目了、到点了：终止；固定那一页：废止按着的那个 */
+    /** 按满一圈。走着：合上双目；合上双目：接着走；到点了：和点一下一样；固定那一页：废止按着的那个 */
     private void full() {
         int n = here(), s = k.state(n);
+        boolean stop = ending, slip = wrong;
         cancel();
+        shown = -9999;
         axis = 3;                                             // 松手时不再算点了一下
+        if (stop) { end(n); return; }
         if (n == FIX) { int j = real(row(y0)); gone = k.fixed().optJSONObject(j); goneAt = j; goneT = SystemClock.uptimeMillis(); k.drop(j); scroll(0); }
-        else if (s == Clock.RUN) k.tap(n, Clock.now.getAsLong());
-        else if (n == 2 && s == Clock.PAUSE && k.rest()) k.skip();
-        else { boolean back = n == 0 && k.fix(); k.clear(n); if (back) go(FIX, true); }
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        else { boolean back = n == 0 && (s == Clock.OVER || slip) && k.fix(); if (slip) k.undo(n); else k.tap(n, Clock.now.getAsLong()); if (back) go(FIX, true); }
+        feel(HapticFeedbackConstants.LONG_PRESS);
         Ring.act(getContext(), "hush");
         invalidate();
     }
-    /** 按住超过 0.3 秒：字从乱码里逐个变成“终止”或“废止” */
+    private long shown = -9999;                               // 什么时候往上滑出了 ×
+    private boolean ending;                                   // 正按着 ×
+    private boolean wrong;                                    // 按下时刚开始不到 10 秒：按满就当没开始过
+    private boolean low(float x, float y) { return y > 396 * u() && Math.abs(x - getWidth() / 2f) < 120 * u(); }      // × 那一块
+    private int need() { return ending ? 3000 : HOLD; }       // 要按多久圆圈才跑满
+    /** × 现在露着吗：往上滑出来以后 4 秒，按着它时不收 */
+    private boolean open(int n) { return cross(n) && (n == 1 || ending || SystemClock.uptimeMillis() - shown < 4000); }
+    /** 能终止吗：合上双目时，还有番茄钟等着开始下一个时 */
+    private boolean cross(int n) { return n < FIX && (k.state(n) == Clock.PAUSE || n == 2 && k.state(n) == Clock.OVER); }
+    /** 按住 × 满 3 秒：终止。番茄钟在休息，就只结束这次休息；固定的终止了，回到固定那一页 */
+    private void end(int n) {
+        boolean back = n == 0 && k.fix();
+        if (n == 2 && k.state(n) == Clock.PAUSE && k.rest()) k.skip(); else k.clear(n);
+        if (back) go(FIX, true);
+        feel(HapticFeedbackConstants.LONG_PRESS);
+        Ring.act(getContext(), "hush");
+        invalidate();
+    }
+
+    /** 固定那一页按住超过 0.3 秒：字从乱码里逐个变成“废止” */
     private boolean turning() { return heldAt != 0 && SystemClock.uptimeMillis() - heldAt > 300; }
     private String turn(String t) {
         long at = SystemClock.uptimeMillis() - heldAt - 300;
@@ -149,7 +175,8 @@ final class Face extends View {
     /** 高 y 的地方是第几行，最后多出来的一行是加号；标题那里是 -1 */
     private int row(float y) { return (int) Math.floor((y + sink - (TOP - LINE / 2) * u()) / (LINE * u())); }
     private void scroll(float d) {
-        if (here() == LAST) { deep = Math.max(0, Math.min(Math.max(0, tall - 330 * u()), deep + d)); invalidate(); return; }
+        if (here() == SET) return;                           // 设置只有四行，不用滚
+        if (here() == LOG) { deep = Math.max(0, Math.min(Math.max(0, tall - 330 * u()), deep + d)); invalidate(); return; }
         sink = Math.max(0, Math.min(Math.max(0, (TOP + rows().length() * LINE - 330) * u()), sink + d));
         invalidate();
     }
@@ -162,7 +189,8 @@ final class Face extends View {
         if (gone != null && speed == null && SystemClock.uptimeMillis() - goneT > 20000) gone = null;      // 手指按着时不撤走，免得点到别的
         if (here() == FIX) scroll(0);
         org.json.JSONArray l = rows();
-        float y = 92 * u - sink;
+        boolean busy = k.state(0) == Clock.RUN || k.state(0) == Clock.PAUSE;      // 倒计时占着：现在开不了，都是暗的
+        float y = HEAD * u - sink;
         mid(c, WORDS[FIX], m, y, 36, NAME, false);
         arrow(c, m - 92 * u, y, -1, runs(FIX, -1));
         arrow(c, m + 92 * u, y, 1, false);
@@ -176,11 +204,11 @@ final class Face extends View {
             p.setTypeface(pixel);
             p.setTextSize(36 * u);
             float far = p.measureText(t), off = Math.abs(y - m) + 14 * u, half = (float) Math.sqrt(Math.max(0, (m - 34 * u) * (m - 34 * u) - off * off)), a = m - Math.min(150 * u, half), b = m + Math.min(150 * u, half);
-            if (half < 60 * u) continue;                       // 滚到圆屏上下两头，放不下了
+            if (half < 60 * u || !l.optJSONObject(j).optString("t").isEmpty() && b - a - far - 20 * u < 72 * u) continue;      // 滚到圆屏上下两头，放不下了
             String name = end ? turn("废止") : fit(l.optJSONObject(j).optString("t"), b - a - far - 20 * u);
-            if (name.isEmpty()) { mid(c, t, a + far / 2, y, 36, INK, false); continue; }      // 没起名字：只写时长，在名字的位置
-            mid(c, name, a + p.measureText(name) / 2, y, 36, INK, end);
-            mid(c, t, b - far / 2, y, 36, NAME, false);
+            if (name.isEmpty()) { mid(c, t, a + far / 2, y, 36, busy ? DIM : INK, false); continue; }      // 没起名字：只写时长，在名字的位置
+            mid(c, name, a + p.measureText(name) / 2, y, 36, busy && !end ? DIM : INK, end);
+            mid(c, t, b - far / 2, y, 36, busy ? DIM : NAME, false);
         }
         p.setStyle(Paint.Style.FILL);                         // 加号
         p.setColor(CYAN);
@@ -259,6 +287,32 @@ final class Face extends View {
         }
     }
 
+    // ---- 设置那一页：和指令终端的设置页一样，一行写一样，名字暗，值亮，点一下换成下一个值 ----
+    private static final String[][] SETS = {{"vib", "震动", "关", "轻", "重"}, {"snd", "声音", "关", "开"}, {"lit", "常亮", "关", "开"}, {"long", "长休息", "15分", "20分", "25分", "30分"}};
+    private static final int[][] VALUES = {{0, 1, 2}, {0, 1}, {0, 1}, {15, 20, 25, 30}};
+    private float high() { return getWidth() * .15f; }
+    private float first() { return (getWidth() - SETS.length * high()) / 2; }
+    private int now(int j) { int i = 0; while (i < VALUES[j].length - 1 && VALUES[j][i] != k.set(SETS[j][0])) i++; return i; }
+    private void change(int j) {
+        k.set(SETS[j][0], VALUES[j][(now(j) + 1) % VALUES[j].length]);
+        if (j == 0) Ring.buzz(getContext(), false);           // 改了震动、声音就当场试一下
+        if (j == 1) Ring.beep(getContext(), false);
+        if (j == 2) ((Main) getContext()).lit();
+        invalidate();
+    }
+    private void sets(Canvas c) {
+        float m = getWidth() / 2f, gap = 28 * u();
+        for (int j = 0; j < SETS.length; j++) {
+            String a = SETS[j][1], b = SETS[j][2 + now(j)];
+            p.setTypeface(pixel);
+            p.setTextSize(36 * u());
+            float y = first() + (j + .5f) * high(), wa = p.measureText(a), wb = p.measureText(b), x = m - (wa + gap + wb) / 2;
+            boolean on = speed != null && axis == 0 && here() == SET && y0 >= first() + j * high() && y0 < first() + (j + 1) * high();      // 手指按着的那一行
+            mid(c, a, x + wa / 2, y, 36, NAME, on);
+            mid(c, b, x + wa + gap + wb / 2, y, 36, INK, on);
+        }
+    }
+
     /** 放不下就截短 */
     private String fit(String t, float room) {
         p.setTypeface(pixel);
@@ -269,10 +323,12 @@ final class Face extends View {
         return t.substring(0, n) + "…";
     }
 
-    private void tick() { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); }
+    /** 手指上的轻震；设置里关了震动就没有 */
+    private void feel(int what) { if (k.set("vib") > 0) performHapticFeedback(what); }
+    private void tick() { feel(HapticFeedbackConstants.CLOCK_TICK); }
 
     void crown(float d) {
-        if (page == LAST || page == FIX && naming == null) { scroll(d * 48 * u()); return; }
+        if (page == LOG || page == FIX && naming == null) { scroll(d * 48 * u()); return; }
         if (page != here() || !pickable(here())) return;
         turn += d;
         int n = (int) turn;
@@ -284,19 +340,21 @@ final class Face extends View {
         float w = getWidth(), x = e.getX(), y = e.getY();
         int a = e.getActionMasked(), u = u();
         if (a == MotionEvent.ACTION_DOWN) {
+            if (Ring.ringing) Ring.act(getContext(), "hush");      // 正一直震：在哪一页，碰到屏幕就停
             if (glide != null) glide.cancel();
-            axis = page == here() ? 0 : 1;
+            axis = page != here() ? 1 : Math.abs(fling) > 1 ? 4 : 0;      // 列表还在滚：这一下只是按住它，不算点
+            fling = 0;
             from = page;
             x0 = x; y0 = yLast = y;
             speed = VelocityTracker.obtain();
-            if (axis == 0 && (k.state(here()) != Clock.IDLE || here() == FIX && naming == null && row(y) >= 0 && row(y) < rows().length() && !undo(row(y)))) { heldAt = SystemClock.uptimeMillis(); postDelayed(full, HOLD); invalidate(); }
+            if (axis == 0 && !(here() == 1 && open(1) && low(x, y)) && (k.state(here()) != Clock.IDLE || here() == FIX && naming == null && row(y) >= 0 && row(y) < rows().length() && !undo(row(y)))) { ending = open(here()) && low(x, y); wrong = here() < FIX && k.fresh(here(), Clock.now.getAsLong()); heldAt = SystemClock.uptimeMillis(); postDelayed(full, need()); invalidate(); }
         }
         if (speed == null) return true;
         speed.addMovement(e);
         float dx = x - x0, dy = y - y0;
         if (a == MotionEvent.ACTION_MOVE && axis == 0 && Math.hypot(dx, dy) > w * .05f) {
             cancel();
-            axis = Math.abs(dx) > Math.abs(dy) * 1.2f ? naming != null ? 5 : 1 : pickable(here()) ? 2 : here() >= FIX ? 4 : 3;      // 4 滚动固定、记录那两页，5 正在新存一个，向右滑是不存了
+            axis = Math.abs(dx) > Math.abs(dy) * 1.2f ? here() == FIX && naming != null ? 5 : 1 : pickable(here()) ? 2 : here() >= FIX ? 4 : 3;      // 4 滚动固定、记录那两页，5 正在新存一个，向右滑是不存了
             if (axis == 1) x0 += Math.signum(dx) * w * .05f; else col[here()] = x0 < w / 2 ? 0 : 1;
             yLast = y;
         }
@@ -317,6 +375,7 @@ final class Face extends View {
             axis = axis == 2 ? 3 : axis;
             boolean held = heldAt != 0 && SystemClock.uptimeMillis() - heldAt > 350;          // 按住又没按满就松手：什么都不做
             cancel();
+            if (axis == 3 && y - y0 < -50 * u && cross(here())) shown = SystemClock.uptimeMillis();       // 往上滑：× 出来
             if (axis == 1) {
                 boolean far = Math.abs(page - from) > .3f;
                 int to = vx < -w * .8f || far && page > from ? (int) Math.ceil(page) : vx > w * .8f || far ? (int) Math.floor(page) : Math.round(from);
@@ -329,34 +388,46 @@ final class Face extends View {
         return true;
     }
 
+    private long did = -9999;                                 // 上一次点成了一件事是什么时候
     private void tap(float x, float y) {
         int n = here(), u = u();
+        boolean twice = SystemClock.uptimeMillis() - did < 500;      // 连点了两下，第二下不算：不会刚停下又开始。连点箭头是连翻两页，照算
+        if (twice && (n >= FIX || y >= 120 * u || !(k.state(n) == Clock.IDLE || runs(n, x < getWidth() / 2f ? -1 : 1)))) return;
         if (n == FIX && naming != null) {                    // 选好时长，点一下存起来
             if (!k.add(naming)) return;
             naming = null;
+            did = SystemClock.uptimeMillis();
             sink = 1e9f;                                      // 滚到刚存的那个
-            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            feel(HapticFeedbackConstants.VIRTUAL_KEY);
             invalidate();
             return;
         }
         if (n == FIX && y + sink > 132 * u) {
             int j = row(y), all = rows().length();
-            if (undo(j)) { k.put(goneAt, gone); gone = null; performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); invalidate(); return; }
-            if (j == all) ((Main) getContext()).name(t -> { naming = t; col[FIX] = 0; invalidate(); });
-            else if (j >= 0 && j < all) { if (k.start(real(j), Clock.now.getAsLong())) { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); Ring.act(getContext(), "hush"); } go(0, true); }      // 倒计时正走着：翻过去看它
+            if (undo(j)) { k.put(goneAt, gone); gone = null; feel(HapticFeedbackConstants.VIRTUAL_KEY); invalidate(); return; }
+            if (j == all) ((Main) getContext()).name(t -> { naming = t; col[FIX] = 0; go(FIX, false); });      // 写名字时可能有到点的，翻走了：翻回来
+            else if (j >= 0 && j < all) { did = SystemClock.uptimeMillis(); if (k.start(real(j), Clock.now.getAsLong())) { feel(HapticFeedbackConstants.VIRTUAL_KEY); Ring.act(getContext(), "hush"); } go(0, true); }      // 倒计时正走着、合着双目：翻过去看它
+            return;
+        }
+        if (n == SET) {
+            int j = (int) Math.floor((y - first()) / high());
+            if (j >= 0 && j < SETS.length) change(j);
             return;
         }
         int way = x < getWidth() / 2f ? -1 : 1;
-        if (y < 120 * u && (k.state(n) == Clock.IDLE || runs(n, way))) {        // 最上面：左边的箭头、右边的箭头
+        if (y < 120 * u && n != LOG && (k.state(n) == Clock.IDLE || runs(n, way))) {        // 最上面：左边的箭头、右边的箭头
             int to = n + way;
-            if (to >= 0 && to <= LAST) go(to, true);
+            if (to >= 0 && to <= LAST) { did = SystemClock.uptimeMillis(); go(to, true); }
             return;
         }
-        if (n == LAST || k.state(n) == Clock.RUN) return;
+        if (n == 1 && open(1) && low(x, y)) { did = SystemClock.uptimeMillis(); end(1); return; }
+        if (open(n) && low(x, y)) return;                    // × 要按住，点了不算，也不当成接着走
+        if (n == LOG || k.state(n) == Clock.RUN) return;
         boolean back = n == 0 && k.state(0) == Clock.OVER && k.fix();
         k.tap(n, Clock.now.getAsLong());
+        did = SystemClock.uptimeMillis();
         if (back) go(FIX, true);                             // 固定的做完了，回到固定那一页
-        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        feel(HapticFeedbackConstants.VIRTUAL_KEY);
         Ring.act(getContext(), "hush");
     }
 
@@ -380,17 +451,17 @@ final class Face extends View {
         last = now;
         if (!pickable(h)) slide = 0;
         stream.rim(c, w);
+        drift(c);                                             // 先画边上的花瓣，字压在上面
         if (fling != 0) { scroll(fling); fling *= .92f; if (Math.abs(fling) < .5f) fling = 0; }
         for (int n = 0; n <= LAST; n++) {
             if (Math.abs(page - n) >= 1) continue;
             c.save();
             c.translate((n - page) * w, 0);
-            if (n == LAST) log(c); else if (n == FIX && naming == null) list(c); else one(c, n);
+            if (n == SET) sets(c); else if (n == LOG) log(c); else if (n == FIX && naming == null) list(c); else one(c, n);
             c.restore();
         }
-        if (s == Clock.OVER) drift(c);
         if (heldAt != 0) {                                    // 按住：边上一圈光填满
-            float in = w * .018f, q = (now - heldAt - 150) / (float) (HOLD - 150);
+            float in = w * .018f, q = (now - heldAt - 150) / (float) (need() - 150);
             if (q > 0) {
                 p.setAntiAlias(true);
                 p.setStyle(Paint.Style.STROKE);
@@ -402,7 +473,7 @@ final class Face extends View {
                 p.setAntiAlias(false);
             }
         }
-        if (slip != 0 || fling != 0) postInvalidateOnAnimation(); else postInvalidateDelayed(heldAt != 0 || now - t0[h] < 1600 ? 33 : s == Clock.RUN || s == Clock.OVER ? 100 : 200);
+        if (slip != 0 || fling != 0) postInvalidateOnAnimation(); else postInvalidateDelayed(heldAt != 0 || now - t0[h] < 1600 ? 33 : layers > 0 && page < FIX ? 45 : s == Clock.RUN || s == Clock.OVER ? 100 : 200);
         int next = k.next();
         if (next >= 0 && Clock.now.getAsLong() >= k.due(next)) Ring.act(getContext(), "check");      // 开着画面时到点，不等闹钟
     }
@@ -427,7 +498,8 @@ final class Face extends View {
         }
         // 下面：花。没开始时是满亮的，走着时照旧一明一暗，暂停时暗下去，到点时像盖章一样落下来
         if (s == Clock.OVER) seal(c, m, t - 1100); else flower(c, m - 40.5f * u, 330 * u, 3 * u, s == Clock.PAUSE ? .35f : 1);
-        if (n == 0 && s == Clock.OVER) { if (!k.name().isEmpty()) mid(c, fit(k.name(), 230 * u), m, 92 * u, 36, NAME, false); mid(c, lock("_CLEAR_", n), m, MID * u, 72, CYAN, true); return; }
+        if (n < FIX) foot(c, n);
+        if (n == 0 && s == Clock.OVER) { if (!k.name().isEmpty()) mid(c, fit(k.name(), 230 * u), m, HEAD * u, 36, NAME, false); mid(c, lock("_CLEAR_", n), m, MID * u, 72, CYAN, true); return; }
 
         if (n != 1 && (s == Clock.RUN || s == Clock.PAUSE)) {      // 还剩多少：一根短线
             float part = Math.min(1, ms / (float) k.whole(n)), wide = w * .5f;
@@ -437,20 +509,20 @@ final class Face extends View {
         }
 
         // 上面：一行字
-        boolean end = n == here() && turning() && s != Clock.RUN;
-        String say = end ? turn("终止") : s == Clock.PAUSE ? "合上双目" : n == FIX && !naming.isEmpty() ? fit(naming, 230 * u) : n == 0 && !k.name().isEmpty() ? fit(k.name(), 230 * u) : n == 2 && s != Clock.IDLE ? k.rest() ? "休息" : "专注" : WORDS[n];
-        int top = end ? INK : s == Clock.PAUSE ? DIM : s == Clock.IDLE ? NAME : hue;
+        boolean quit = n == here() && (ending || wrong) && turning();      // 按着 ×，或刚开始就按住：字逐个变成“终止”
+        String say = quit ? turn("终止") : s == Clock.PAUSE ? "合上双目" : n == FIX && !naming.isEmpty() ? fit(naming, 230 * u) : n == 0 && !k.name().isEmpty() ? fit(k.name(), 230 * u) : n == 2 && s != Clock.IDLE ? k.rest() ? "休息" : "专注" : WORDS[n];
+        int top = s == Clock.PAUSE ? DIM : s == Clock.IDLE ? NAME : hue;
         if (s == Clock.IDLE && n == here()) top = top & 0xFFFFFF | (int) (255 * (1 - slide)) << 24;      // 转滚轮时让开
-        mid(c, say, m, 92 * u, 36, top, end || s == Clock.RUN || s == Clock.OVER);
+        mid(c, say, m, HEAD * u, 36, top, s == Clock.RUN || s == Clock.OVER);
         if (slide == 0 && n != FIX) for (int way = -1; way <= 1; way += 2) {      // 走着、合上双目时，只画亮的
             boolean lit = runs(n, way);
             if (n + way < 0 || s != Clock.IDLE && !lit) continue;
             p.setTypeface(pixel);
             p.setTextSize(36 * u);
-            arrow(c, m + way * Math.max(92 * u, p.measureText(say) / 2 + 20 * u), 92 * u, way, lit);
+            arrow(c, m + way * Math.max(92 * u, p.measureText(say) / 2 + 20 * u), HEAD * u, way, lit);
         }
         if (n == 2 && s != Clock.IDLE) for (int j = 0; j < 4; j++) {      // 四个一轮：做完的实心，正在做的最亮，没做的空心
-            float a = m + (j * 18 - 33) * u, b = 122 * u;
+            float a = m + (j * 18 - 33) * u, b = 32 * u;
             boolean on = j == k.round();
             p.setStyle(on || j < k.round() ? Paint.Style.FILL : Paint.Style.STROKE);
             p.setStrokeWidth(3 * u);
@@ -473,13 +545,40 @@ final class Face extends View {
             digits(c, spin(x, n), m, MID * u, q >= 3600 ? 4 : 6, s == Clock.PAUSE ? DIM : s == Clock.IDLE ? INK : hue);
         }
     }
+    private static final int HEAD = 67;                       // 最上面那行字的正中间在多高，和指令终端的任务名一样
     private static final int MID = 224;                       // 时间的正中间在多高
     private float slide;                                      // 滚轮动得多厉害：动的时候上下的数才露出来
 
-    /** 第 n 页的左边（way 是 -1）或右边（1）有没有正在走的 */
-    private boolean runs(int n, int way) { for (int j = n + way; j >= 0 && j < 3; j += way) if (k.state(j) == Clock.RUN) return true; return false; }
+    private int graceSeen = -1;                               // 屏上写着的层数
+    private boolean graceDown;                                // 刚才是掉了一层
+    private long graceAt;                                     // 什么时候变的
+    /** 最底下一行，和指令终端一样：加护几层，0 层不写；层数变了从乱码里逐字定住，掉了先变红。× 露着时跟在后面 */
+    private void foot(Canvas c, int n) {
+        int u = u();
+        long now = SystemClock.uptimeMillis();
+        if (layers != graceSeen) { graceDown = layers < graceSeen; graceAt = graceSeen < 0 ? 0 : now; graceSeen = layers; }
+        String a = layers > 0 ? "加护 " + layers : "";
+        if (graceAt > 0 && now - graceAt < 700) {
+            StringBuilder b = new StringBuilder(a);
+            for (int j = 0; j < b.length(); j++) if (b.charAt(j) != ' ' && now - graceAt < 250 + (j * 211 % 450)) b.setCharAt(j, Stream.at(rnd.nextInt(999)).charAt(0));
+            a = b.toString();
+        }
+        p.setTypeface(pixel);
+        p.setTextSize(24 * u);
+        p.setStyle(Paint.Style.FILL);
+        float side = open(n) ? 27 * u : 0, wa = p.measureText(a), gap = a.isEmpty() || side == 0 ? 0 : 18 * u, l = (getWidth() - wa - gap - side) / 2;
+        p.setColor(graceDown && now - graceAt < 1200 ? RED : REST);
+        c.drawText(a, Math.round(l), 445 * u, p);
+        if (side == 0) return;
+        float x = Math.round(l + wa + gap + side / 2);
+        p.setColor(n == 1 ? NAME : DIM);
+        for (int j = -4; j <= 4; j++) for (int g = -1; g <= 1; g += 2) c.drawRect(x + (j * 3 - 1.5f) * u, (437 + g * j * 3 - 1.5f) * u, x + (j * 3 + 1.5f) * u, (437 + g * j * 3 + 1.5f) * u, p);
+    }
 
-    /** 换一种的小箭头。那边有正在走的就是亮的 */
+    /** 第 n 页的左边（way 是 -1）或右边（1）有没有正在走的、合着双目的、等着开始下一个的 */
+    private boolean runs(int n, int way) { for (int j = n + way; j >= 0 && j < 3; j += way) if (k.state(j) != Clock.IDLE) return true; return false; }
+
+    /** 换一种的小箭头。那边有正在走的、合着双目的、等着开始下一个的，就是亮的 */
     private void arrow(Canvas c, float x, float y, int way, boolean lit) {
         int q = 3 * u();
         p.setStyle(Paint.Style.FILL);
@@ -541,7 +640,7 @@ final class Face extends View {
             if (v < 0) continue;
             float a = Math.abs(d - off), y = (MID + (d - off) * ROW) * u();
             String t = n != 2 ? two(v) : "" + v;
-            if (a < .5f) digits(c, t, x, y, 6, INK); else if (mine && slide > 0) digits(c, t, x, y + (d > off ? 12 : -12) * u(), 3, Color.argb((int) (255 * slide), 0x3A, 0x76, 0x83));
+            if (a < .5f) digits(c, t, x, y, t.length() > 2 ? 4 : 6, INK); else if (mine && slide > 0) digits(c, t, x, y + (d > off ? 12 : -12) * u(), 3, Color.argb((int) (255 * slide), 0x3A, 0x76, 0x83));
         }
         if (mine && slide > 0 && slide < 1) postInvalidateOnAnimation();
     }
@@ -596,10 +695,16 @@ final class Face extends View {
         return leaf[k] = b;
     }
 
-    /** 到点以后，花瓣从屏边浮进来，只贴着边走 */
+    private int layers;                                       // 现在有几层花瓣
+    private long asked = -1;                                  // layers 是哪一秒算的，一秒算一次
+
+    /** 今天每专注满 5 分钟多一层花瓣，最多 9 层，合着双目、又没有别的在走，每满 5 分钟掉一层，零点从 0 层开始。画法和指令终端的加护一样：0 层没有，1 层 3 片，每多一层多 2 片，从屏边浮进来，只贴着边走 */
     private void drift(Canvas c) {
+        long now = Clock.now.getAsLong();
+        if (now / 1000 != asked) { asked = now / 1000; layers = k.layers(now); }
+        if (layers == 0 || page >= FIX) return;               // 固定、记录、设置三页不画，免得压着字；滑过去时淡掉
         float w = getWidth(), t = SystemClock.uptimeMillis() % 86400000 / 1000f;
-        for (int k = 0; k < 15; k++) {
+        for (int k = 0; k < layers * 2 + 1; k++) {
             float u = t / (5 + k % 5 * .7f) + k * .618f, q = u % 1;
             java.util.Random r = new java.util.Random(((int) u) * 7919L + k * 104729L);
             r.nextFloat();
@@ -610,7 +715,8 @@ final class Face extends View {
             c.translate(w / 2 + (float) Math.cos(way) * far, w / 2 + (float) Math.sin(way) * far);
             c.rotate(turn + spin * q);
             c.scale(z, z * (.4f + .6f * (float) Math.abs(Math.cos(q * 5 * f + k))));
-            air.setAlpha((int) (235 * Math.min(1, q * 9) * Math.min(1, (1 - q) * 7)));
+            float side = Math.abs((float) Math.cos(way) * far) / u(), clear = open(here()) && Math.sin(way) > 0 ? Math.max(0, Math.min(1, (side - 64) / 30)) : 1;      // 最底下有 × 时，飘到那里就淡掉，不盖住它
+            air.setAlpha((int) (235 * clear * Math.min(1, FIX - page) * Math.min(1, q * 9) * Math.min(1, (1 - q) * 7)));
             c.drawBitmap(leaf(kind), -100, -100, air);
             c.restore();
         }

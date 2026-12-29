@@ -264,6 +264,9 @@ const snd=(()=>{let a,out,hiss,bed=null,loop=0;const on=()=>!mem.get('mute',0)&&
     clear(){hush();if(!ok())return;beep(860);beep(966)},
     /** 纺织：织机一直转，隔一会儿哔一声 */
     weave(v){if(!v){if(loop){clearInterval(loop);loop=0;if(a)hush()}return}if(loop)return;let n=0;const f=()=>{if(!ok())return;if(n%2==0)bed=run(3300,.075);if(n++%2)beep(300+Math.random()*700,95,.07)};f();loop=setInterval(f,1600)}}})();
+// 连点两下，第一下以后画面变了，第二下落到了同一处的另一个按钮上（例如睁开以后那里换成了 _CLEAR_）：第二下不算
+{let was='',at=0,X=0,Y=0;document.addEventListener('click',e=>{if(!e.detail)return;const b=e.target.closest?.('button')||e.target,key=[b.tagName,b.id||b.ariaLabel||b.textContent,b.closest?.('li')?.dataset.id].join(),now=performance.now();
+  if(now-at<500&&key!=was&&Math.hypot(e.clientX-X,e.clientY-Y)<25){e.preventDefault();e.stopPropagation();return}was=key;at=now;X=e.clientX;Y=e.clientY},true)}
 document.addEventListener('pointerdown',e=>{if(e.target.closest?.('button'))setTimeout(()=>snd.tap())});
 /** 按钮和任务名：指上去时字先乱一下再定住 */
 function stirText(e){const n=[...e.childNodes].find(n=>n.nodeType==3);if(!n||e.busy||still)return;const x=n.data;e.busy=1;let k=0;const f=()=>{if(!n.isConnected||k>6){n.data=x;e.busy=0;return}n.data=[...x].map((c,i)=>i<k-2?c:rune(c)).join('');k++;setTimeout(f,38)};f()}

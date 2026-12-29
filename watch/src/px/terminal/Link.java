@@ -368,7 +368,7 @@ public final class Link extends Service {
                     break;
                 case "untune": Tasks.untune(st, x); sync(id); break;
                 case "back": Tasks.back(st, x, m.optString("s")); sync(id); announce(); break;
-                case "seat": Tasks.seat(st, x, m.optString("s"), m.optInt("to"), m.optString("d")); if (m.has("v")) Tasks.pause(st, m.optBoolean("v")); sync(id); announce(); break;
+                case "seat": if (Tasks.seat(st, x, m.optString("s"), m.optInt("to"), m.optString("d")) && m.has("v")) Tasks.pause(st, m.optBoolean("v")); sync(id); announce(); break;
                 case "clock": Tasks.clock(st, x, m.optInt("c", -1)); sync(id); break;
                 case "pin": Tasks.pin(st, x, m.optBoolean("v")); sync(id); break;
                 case "nap": Tasks.nap(st, x); sync(id); break;

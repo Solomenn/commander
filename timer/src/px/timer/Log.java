@@ -12,7 +12,7 @@ import java.util.*;
  * t 叫什么，at 几点结束，ms 走了多少毫秒（合上双目的不算），g 走着的一段一段 [从几点, 到几点]，x 有就是没走完、被终止的。
  */
 final class Log {
-    private static final int LEAST = 10000;                   // 走了不到 10 秒的不记，多半是点错了
+    static final int LEAST = 10000;                   // 走了不到 10 秒的不记，多半是点错了
     static volatile int stamp;                                // 记过几次；画面看它变没变，决定要不要重新读
     private final File dir;
     Log(android.content.Context c) { dir = new File(c.getFilesDir(), "log"); }
