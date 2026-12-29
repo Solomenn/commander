@@ -1,0 +1,634 @@
+package px.timer;
+
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.graphics.*;
+import android.os.SystemClock;
+import android.view.*;
+import android.view.animation.DecelerateInterpolator;
+
+/**
+ * 整块圆屏，左右五页：倒计时、正计时、番茄钟、固定、记录。样子和指令终端一样：开始时满屏乱码，数字逐个定住；到点是 _CLEAR_，落一朵花。
+ * 走着时花下面有一根短线，和指令终端一样越走越短，剩不到六分之一变红。
+ * 一屏只有三样：上面一行字，中间的时间，下面一朵花。
+ * 点一下：开始，暂停后接着走；走着时点了没反应，不怕蹭到。
+ * 按住，边上的圆圈跑满一圈（1 秒），和指令终端的完成、拆分一样分两次：第一次是合上双目；再按一次，字变成“终止”，按满就终止。
+ * 固定那一页：点一下就开始，按满一圈是废止，加号是新存一个。没开始时上下滑或转表冠选长短。左右滑，或点上面那行字的左边、右边，换一种。
+ */
+final class Face extends View {
+    private static final int INK = 0xFFD6FFFF, CYAN = 0xFF7DF0F5, NAME = 0xFF4FA9B6, GLOW = 0xFF12B4DC, DIM = 0xFF3A7683, TRACK = 0xFF12303A, RED = 0xFFFF6A5E, REST = 0xFF5DBBFF;
+    private static final int ROW = 72;                        // 滚轮一格多高
+    private static final String[] WORDS = {"倒计时", "正计时", "番茄钟", "固定", "记录"};
+    private static final int FIX = 3, LAST = 4;               // 固定那一页，最后的记录那一页
+    private static final int HOLD = 1000;
+    static final String[] FLOWER = {
+        ".............#.............",
+        "............###............",
+        "...........#####...........",
+        "..........#######..........",
+        "..........#######..........",
+        ".........#########.........",
+        ".........####.####.........",
+        "....####..###.###..####....",
+        "..#######..##.##..#######..",
+        ".#########.##.##.#########.",
+        ".#####.####.....####.#####.",
+        "..####...............####..",
+        "..######....###....######..",
+        "...#######..###..#######...",
+        "....#####...###...#####....",
+        ".........#.......#.........",
+        ".......###.......###.......",
+        ".....#####..#.#..#####.....",
+        ".....####..##.##..####.....",
+        ".....###..###.###..###.....",
+        ".....########.########.....",
+        ".....########.########.....",
+        ".....#######...#######.....",
+        ".....######.....######.....",
+    };
+
+    private final Clock k;
+    private final Paint p = new Paint();
+    private final Typeface pixel;
+    private final Stream stream;
+    private float page, from;                                 // 现在在第几页，滑到一半是小数；手指按下时在第几页
+    private ValueAnimator glide;
+    private int axis;                                         // 手指往哪边动：0 还没定，1 左右翻页，2 上下选数，3 已经用掉了
+    private float x0, y0, yLast, turn;
+    private final int[] col = new int[5];                     // 表冠转哪一列：最后碰过的那一列
+    private float slip;                                       // 选数时，离正中间差几格
+    private long heldAt;
+    private VelocityTracker speed;
+    private final long[] t0 = {-9999, -9999, -9999, -9999, -9999};          // 每一页什么时候开始从乱码里定住
+    private final int[] seen = {-1, -1, -1, -1, -1};                  // 画面上是哪种状态，变了就从乱码里重新定住
+    private final Runnable full = this::full;
+
+    Face(Context c) {
+        super(c);
+        k = new Clock(c);
+        pixel = Typeface.createFromAsset(c.getAssets(), "pixel.otf");
+        stream = new Stream();
+        page = c.getSharedPreferences("t", 0).getInt("page", 0);
+    }
+
+    private int u() { return Math.max(1, Math.round(getWidth() / 466f)); }
+    private int here() { return Math.round(page); }
+    /** 能选长短吗：没开始的倒计时和番茄钟，正在新存的固定 */
+    private boolean pickable(int n) { return n == LAST ? false : n == FIX ? naming != null : n != 1 && k.state(n) == Clock.IDLE; }
+
+    /** 有到点的：翻到那一页 */
+    void refresh() {
+        for (int n = 0; n < 3; n += 2) if (seen[n] == Clock.RUN && k.state(n) == Clock.OVER || seen[n] == -1 && k.state(n) == Clock.OVER) { if (glide != null) glide.cancel(); go(n, false); }
+        invalidate();
+    }
+
+    private void go(int n, boolean slide) {
+        getContext().getSharedPreferences("t", 0).edit().putInt("page", n).apply();
+        if (glide != null) glide.cancel();
+        if (!slide) { page = n; invalidate(); return; }
+        glide = ValueAnimator.ofFloat(page, n).setDuration(Math.round(60 + 200 * Math.min(1, Math.abs(n - page))));
+        glide.setInterpolator(new DecelerateInterpolator());
+        glide.addUpdateListener(a -> { page = (float) a.getAnimatedValue(); invalidate(); });
+        glide.start();
+    }
+
+    void cancel() { heldAt = 0; removeCallbacks(full); }
+
+    /** 滚轮转 d 格，画面从原来的地方滑过去；到头就停。返回转了几格 */
+    private int roll(int n, int d) {
+        int k0 = 0;
+        while (k0 != d && k.move(n, col[n], d > 0 ? 1 : -1)) k0 += d > 0 ? 1 : -1;
+        if (k0 != 0) { slip -= k0; tick(); }
+        invalidate();
+        return k0;
+    }
+
+    /** 按满一圈。走着：合上双目；合上双目了、到点了：终止；固定那一页：废止按着的那个 */
+    private void full() {
+        int n = here(), s = k.state(n);
+        cancel();
+        axis = 3;                                             // 松手时不再算点了一下
+        if (n == FIX) { k.drop(row(y0)); scroll(0); }
+        else if (s == Clock.RUN) k.tap(n, Clock.now.getAsLong());
+        else { boolean back = n == 0 && !k.name().isEmpty(); k.clear(n); if (back) go(FIX, true); }
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        Ring.act(getContext(), "hush");
+        invalidate();
+    }
+    /** 按住超过 0.3 秒：字开始变，和指令终端里 _CLEAR_ 变成 _UNRAVEL_ 一样 */
+    private boolean turning() { return heldAt != 0 && SystemClock.uptimeMillis() - heldAt > 300; }
+    private String turn(String t) {
+        long at = SystemClock.uptimeMillis() - heldAt - 300;
+        StringBuilder b = new StringBuilder(t);
+        for (int j = 0; j < b.length(); j++) if (at < 100 + j * 160) b.setCharAt(j, Stream.at((int) (at / 45) * 17 + j * 31).charAt(0));
+        return b.toString();
+    }
+
+    // ---- 固定那一页 ----
+    private String naming;                                    // 正在新存的那个叫什么，正在给它选时长；没在存就是 null
+    private float sink, fling;                                // 往下滚了多少；松手后每一帧还滚多少
+    private static final int LINE = 76, TOP = 172;            // 一行多高，第一行的正中间在多高
+
+    /** 高 y 的地方是第几行，最后多出来的一行是加号；标题那里是 -1 */
+    private int row(float y) { return (int) Math.floor((y + sink - (TOP - LINE / 2) * u()) / (LINE * u())); }
+    private void scroll(float d) {
+        if (here() == LAST) { deep = Math.max(0, Math.min(Math.max(0, tall - 330 * u()), deep + d)); invalidate(); return; }
+        sink = Math.max(0, Math.min(Math.max(0, (TOP + k.fixed().length() * LINE - 330) * u()), sink + d));
+        invalidate();
+    }
+    /** 按下返回键：正在新存就不存了 */
+    boolean back() { if (naming == null) return false; naming = null; invalidate(); return true; }
+
+    private void list(Canvas c) {
+        int w = getWidth(), u = u();
+        float m = w / 2f;
+        if (here() == FIX) scroll(0);
+        org.json.JSONArray l = k.fixed();
+        float y = 92 * u - sink;
+        mid(c, WORDS[FIX], m, y, 36, NAME, false);
+        arrow(c, m - 92 * u, y, -1);
+        arrow(c, m + 92 * u, y, 1);
+        y = TOP * u - sink;
+        for (int j = 0; j < l.length(); j++, y += LINE * u) {
+            if (y < -40 * u || y > w + 40 * u) continue;
+            boolean end = here() == FIX && turning() && row(y0) == j;
+            long q = l.optJSONObject(j).optLong("ms") / 1000;
+            String t = q % 60 == 0 ? q / 60 + "分" : q / 60 + ":" + two(q % 60);
+            p.setTypeface(pixel);
+            p.setTextSize(36 * u);
+            float far = p.measureText(t), off = Math.abs(y - m) + 14 * u, half = (float) Math.sqrt(Math.max(0, (m - 34 * u) * (m - 34 * u) - off * off)), a = m - Math.min(150 * u, half), b = m + Math.min(150 * u, half);
+            if (half < 60 * u) continue;                       // 滚到圆屏上下两头，放不下了
+            String name = end ? turn("废止") : fit(l.optJSONObject(j).optString("t"), b - a - far - 20 * u);
+            mid(c, name, a + p.measureText(name) / 2, y, 36, INK, end);
+            mid(c, t, b - far / 2, y, 36, NAME, false);
+        }
+        p.setStyle(Paint.Style.FILL);                         // 加号
+        p.setColor(CYAN);
+        c.drawRect(m - 15 * u, y - 3 * u, m + 15 * u, y + 3 * u, p);
+        c.drawRect(m - 3 * u, y - 15 * u, m + 3 * u, y + 15 * u, p);
+        if (l.length() < 2) flower(c, m - 40.5f * u, 330 * u, 3 * u, 1);
+    }
+    // ---- 记录那一页 ----
+    private float deep, tall;                                 // 往下滚了多少；所有的日子一共多高
+    private final java.util.List<Object[]> days = new java.util.ArrayList<>();      // {哪天, 那天的记录}，新的在前
+    private String had = "";                                  // 算好的是哪一次的；变了才重新读文件
+
+    /** 和指令终端的每日记录一样：一朵花，下面每天是日期、时间线，再一次一次列出来，新的在上面，最后是一共多久。没走完的名字是暗的 */
+    private void log(Canvas c) {
+        int w = getWidth(), u = u();
+        float m = w / 2f;
+        String now = Log.day(Clock.now.getAsLong()) + "/" + Log.stamp;
+        if (!now.equals(had)) {
+            had = now;
+            days.clear();
+            Log g = new Log(getContext());
+            java.util.List<String> l = g.days();
+            for (String x : l.subList(0, Math.min(31, l.size()))) days.add(new Object[]{x, g.read(x)});
+        }
+        flower(c, m - 40.5f * u, 66 * u - deep, 3 * u, days.isEmpty() ? .35f : 1);
+        float y = 186 * u - deep;
+        if (days.isEmpty()) { mid(c, head(Log.day(Clock.now.getAsLong())), m, y, 36, NAME, false); tall = 0; return; }
+        for (Object[] o : days) {
+            org.json.JSONArray l = (org.json.JSONArray) o[1];
+            mid(c, head((String) o[0]), m, y, 36, INK, true);
+            if (y > -120 * u && y < w) line(c, (String) o[0], l, y + 42 * u);
+            y += 146 * u;
+            long sum = 0;
+            for (int j = l.length() - 1; j >= 0; j--, y += 108 * u) {
+                org.json.JSONObject r = l.optJSONObject(j);
+                sum += r.optLong("ms");
+                if (y < -80 * u || y > w + 40 * u) continue;
+                mid(c, fit(r.optString("t"), 300 * u), m, y, 36, r.has("x") ? DIM : INK, false);
+                mid(c, new java.text.SimpleDateFormat("HH:mm", java.util.Locale.CHINA).format(new java.util.Date(r.optLong("at"))) + "  " + Log.span(r.optLong("ms")), m, y + 42 * u, 36, NAME, false);
+            }
+            mid(c, "共 " + Log.span(sum), m, y, 36, NAME, false);
+            y += 116 * u;
+        }
+        tall = y + deep - 116 * u;
+    }
+    private static String head(String day) { return "- " + Integer.parseInt(day.substring(4, 6)) + "月" + Integer.parseInt(day.substring(6)) + "日 -"; }
+
+    /** 时间线，和指令终端的一样：按钟点画，亮的是走着的，暗的是没走完就终止的，断开的地方是合上双目或没在计时，下面写钟点 */
+    private void line(Canvas c, String day, org.json.JSONArray l, float y) {
+        int u = u();
+        float lo = 24, hi = 0, x0 = 83 * u, x1 = 383 * u;
+        java.util.List<float[]> g = new java.util.ArrayList<>();
+        for (int j = 0; j < l.length(); j++) {
+            org.json.JSONArray r = l.optJSONObject(j).optJSONArray("g");
+            for (int i = 0; r != null && i < r.length(); i++) g.add(new float[]{Log.hour(r.optJSONArray(i).optLong(0), day), Log.hour(r.optJSONArray(i).optLong(1), day), l.optJSONObject(j).has("x") ? 0 : 1});
+        }
+        for (float[] x : g) { lo = Math.min(lo, x[0]); hi = Math.max(hi, x[1]); }
+        if (hi <= lo) return;
+        lo = (float) Math.floor(lo);
+        hi = Math.min(24, (float) Math.ceil(hi));
+        if (hi - lo < 2) { hi = Math.min(24, lo + 2); lo = hi - 2; }
+        int gap = 6;
+        for (int h : new int[]{6, 4, 3, 2, 1}) if ((hi - lo) / h <= 5) gap = h;
+        float q = (x1 - x0) / (hi - lo);
+        p.setStyle(Paint.Style.FILL);
+        for (int h = (int) Math.ceil(lo / gap) * gap; h <= hi; h += gap) {
+            p.setColor(TRACK);
+            c.drawRect(x0 + (h - lo) * q, y, x0 + (h - lo) * q + u, y + 34 * u, p);
+            mid(c, "" + h, x0 + (h - lo) * q, y + 52 * u, 24, NAME, false);
+        }
+        p.setColor(TRACK);
+        c.drawRect(x0, y + 17 * u, x1, y + 18 * u, p);
+        for (float[] x : g) {
+            p.setColor(x[2] > 0 ? CYAN : DIM);
+            c.drawRect(x0 + (x[0] - lo) * q, y + 12 * u, Math.max(x0 + (x[1] - lo) * q, x0 + (x[0] - lo) * q + 2 * u), y + 22 * u, p);
+        }
+    }
+
+    /** 放不下就截短 */
+    private String fit(String t, float room) {
+        p.setTypeface(pixel);
+        p.setTextSize(36 * u());
+        if (p.measureText(t) <= room) return t;
+        int n = t.length();
+        while (n > 1 && p.measureText(t.substring(0, n) + "…") > room) n--;
+        return t.substring(0, n) + "…";
+    }
+
+    private void tick() { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); }
+
+    void crown(float d) {
+        if (page == LAST || page == FIX && naming == null) { scroll(d * 48 * u()); return; }
+        if (page != here() || !pickable(here())) return;
+        turn += d;
+        int n = (int) turn;
+        turn -= n;
+        if (n != 0) roll(here(), n);
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        float w = getWidth(), x = e.getX(), y = e.getY();
+        int a = e.getActionMasked(), u = u();
+        if (a == MotionEvent.ACTION_DOWN) {
+            if (glide != null) glide.cancel();
+            axis = page == here() ? 0 : 1;
+            from = page;
+            x0 = x; y0 = yLast = y;
+            speed = VelocityTracker.obtain();
+            if (axis == 0 && (k.state(here()) != Clock.IDLE || here() == FIX && naming == null && row(y) >= 0 && row(y) < k.fixed().length())) { heldAt = SystemClock.uptimeMillis(); postDelayed(full, HOLD); invalidate(); }
+        }
+        if (speed == null) return true;
+        speed.addMovement(e);
+        float dx = x - x0, dy = y - y0;
+        if (a == MotionEvent.ACTION_MOVE && axis == 0 && Math.hypot(dx, dy) > w * .05f) {
+            cancel();
+            axis = Math.abs(dx) > Math.abs(dy) * 1.2f ? naming != null ? 5 : 1 : pickable(here()) ? 2 : here() >= FIX ? 4 : 3;      // 4 滚动固定、记录那两页，5 正在新存一个，向右滑是不存了
+            if (axis == 1) x0 += Math.signum(dx) * w * .05f; else col[here()] = x0 < w / 2 ? 0 : 1;
+            yLast = y;
+        }
+        if (axis == 1 && a != MotionEvent.ACTION_DOWN) { page = Math.max(0, Math.min(LAST, from - (x - x0) / w)); invalidate(); }
+        if (axis == 4 && a == MotionEvent.ACTION_MOVE) { scroll(yLast - y); yLast = y; }
+        if (axis == 2) {                                      // 数字跟着手指；到头了就拖不动
+            slip -= (y - yLast) / (ROW * u);
+            yLast = y;
+            while (Math.abs(slip) > .5f) if (roll(here(), slip > 0 ? 1 : -1) == 0) { slip = Math.signum(slip) * .5f; break; }
+            invalidate();
+        }
+        if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+            speed.computeCurrentVelocity(1000);
+            float vx = speed.getXVelocity(), vy = speed.getYVelocity();
+            speed.recycle();
+            speed = null;
+            if (axis == 2) roll(here(), Math.round(-vy * .1f / (ROW * u)));        // 甩一下，接着转几格
+            axis = axis == 2 ? 3 : axis;
+            boolean held = heldAt != 0 && SystemClock.uptimeMillis() - heldAt > 350;          // 按住又没按满就松手：什么都不做
+            cancel();
+            if (axis == 1) {
+                boolean far = Math.abs(page - from) > .3f;
+                int to = vx < -w * .8f || far && page > from ? (int) Math.ceil(page) : vx > w * .8f || far ? (int) Math.floor(page) : Math.round(from);
+                go(Math.max(0, Math.min(LAST, to)), true);
+            } else if (axis == 5) { if (x - x0 > w * .2f) naming = null; }
+            else if (axis == 4) fling = -vy / 60;
+            else if (axis == 0 && !held && a == MotionEvent.ACTION_UP) tap(x, y);
+            invalidate();
+        }
+        return true;
+    }
+
+    private void tap(float x, float y) {
+        int n = here(), u = u();
+        if (n == FIX && naming != null) {                    // 选好时长，点一下存起来
+            if (!k.add(naming)) return;
+            naming = null;
+            sink = 1e9f;                                      // 滚到刚存的那个
+            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            invalidate();
+            return;
+        }
+        if (n == FIX && y + sink > 132 * u) {
+            int j = row(y), all = k.fixed().length();
+            if (j == all) ((Main) getContext()).name(t -> { naming = t; col[FIX] = 0; invalidate(); });
+            else if (j >= 0 && j < all) { if (k.start(j, Clock.now.getAsLong())) { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); Ring.act(getContext(), "check"); } go(0, true); }      // 倒计时正占着：翻过去看它
+            return;
+        }
+        if (y < 120 * u && k.state(n) == Clock.IDLE) {        // 最上面：左边的箭头、右边的箭头
+            int to = x < getWidth() / 2f ? n - 1 : n + 1;
+            if (to >= 0 && to <= LAST) go(to, true);
+            return;
+        }
+        if (n == LAST || k.state(n) == Clock.RUN) return;
+        boolean back = n == 0 && k.state(0) == Clock.OVER && !k.name().isEmpty();
+        k.tap(n, Clock.now.getAsLong());
+        if (back) go(FIX, true);                             // 固定的做完了，回到固定那一页
+        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        Ring.act(getContext(), "hush");
+    }
+
+    @Override protected void onLayout(boolean ch, int l, int t, int r, int b) {
+        super.onLayout(ch, l, t, r, b);
+        if (android.os.Build.VERSION.SDK_INT >= 29) setSystemGestureExclusionRects(java.util.Collections.singletonList(new Rect(0, 0, r - l, b - t)));
+    }
+
+    // ---- 画 ----
+    private static final int NOISE = 420;                     // 开始时满屏乱码多少毫秒，之后数字才逐个定住
+    private final java.util.Random rnd = new java.util.Random();
+
+    @Override protected void onDraw(Canvas c) {
+        c.drawColor(Color.BLACK);
+        int w = getWidth(), u = u(), h = here(), s = k.state(h);
+        long now = SystemClock.uptimeMillis();
+        if (axis != 2 && slip != 0) {                         // 滚轮松手后滑到位
+            slip *= (float) Math.pow(.8, Math.max(1, now - last) / 16f);
+            if (Math.abs(slip) < .01f) slip = 0;
+        }
+        last = now;
+        if (!pickable(h)) slide = 0;
+        stream.rim(c, w);
+        if (fling != 0) { scroll(fling); fling *= .92f; if (Math.abs(fling) < .5f) fling = 0; }
+        for (int n = 0; n <= LAST; n++) {
+            if (Math.abs(page - n) >= 1) continue;
+            c.save();
+            c.translate((n - page) * w, 0);
+            if (n == LAST) log(c); else if (n == FIX && naming == null) list(c); else one(c, n);
+            c.restore();
+        }
+        if (s == Clock.OVER) drift(c);
+        if (heldAt != 0) {                                    // 按住：边上一圈光填满
+            float in = w * .018f, q = (now - heldAt - 150) / (float) (HOLD - 150);
+            if (q > 0) {
+                p.setAntiAlias(true);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(w * .016f);
+                p.setColor(INK);
+                p.setShadowLayer(w * .022f, 0, 0, GLOW);
+                c.drawArc(in, in, w - in, w - in, -90, 360 * Math.min(1, q), false, p);
+                p.clearShadowLayer();
+                p.setAntiAlias(false);
+            }
+        }
+        if (slip != 0 || fling != 0) postInvalidateOnAnimation(); else postInvalidateDelayed(heldAt != 0 || now - t0[h] < 1600 ? 33 : s == Clock.RUN || s == Clock.OVER ? 100 : 200);
+        int next = k.next();
+        if (next >= 0 && Clock.now.getAsLong() >= k.due(next)) Ring.act(getContext(), "check");      // 开着画面时到点，不等闹钟
+    }
+    private long last;
+
+    private void one(Canvas c, int n) {
+        int s = k.state(n), w = getWidth(), u = u();
+        float m = w / 2f;
+        int kind = s * 2 + (n == 2 && k.rest() ? 1 : 0);
+        long up = SystemClock.uptimeMillis();
+        if (kind != kinds[n] || seen[n] == -1) { if (seen[n] != -1) { t0[n] = up; loud[n] = s == Clock.OVER || s == Clock.RUN && kinds[n] / 2 != Clock.PAUSE; } seen[n] = s; kinds[n] = kind; }
+        long t = up - t0[n], ms = k.show(n, Clock.now.getAsLong());
+        int hue = n == 2 && k.rest() ? REST : CYAN;
+
+        if (loud[n] && t < 900) {                             // 开始和到点：满屏乱码退去，一道亮线扫下来，画面抖两下
+            c.save();
+            c.translate(Stream.jitter(t, u), 0);
+            noise(c, w, t < 200 ? 1 : 1 - (t - 200) / (float) NOISE);
+            c.restore();
+            stream.sweep(c, w, t);
+            if (t < NOISE) return;
+        }
+        // 下面：花。没开始时是满亮的，走着时照旧一明一暗，暂停时暗下去，到点时像盖章一样落下来
+        if (s == Clock.OVER) seal(c, m, t - 1100); else flower(c, m - 40.5f * u, 330 * u, 3 * u, s == Clock.PAUSE ? .35f : 1);
+        if (n == 0 && s == Clock.OVER) { if (!k.name().isEmpty()) mid(c, fit(k.name(), 230 * u), m, 92 * u, 36, NAME, false); mid(c, lock("_CLEAR_", n), m, MID * u, 72, CYAN, true); return; }
+
+        if (n != 1 && (s == Clock.RUN || s == Clock.PAUSE)) {      // 还剩多少：一根短线
+            float part = Math.min(1, ms / (float) k.whole(n)), wide = w * .5f;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(s == Clock.PAUSE ? DIM : part < 1 / 6f ? RED : hue == REST ? REST : NAME);
+            c.drawRect(m - wide / 2, 418 * u, m - wide / 2 + wide * part, 420 * u, p);
+        }
+
+        // 上面：一行字
+        boolean end = n == here() && turning() && s != Clock.RUN;
+        String say = end ? turn("终止") : s == Clock.PAUSE ? "合上双目" : n == FIX ? fit(naming, 230 * u) : n == 0 && !k.name().isEmpty() ? fit(k.name(), 230 * u) : n == 2 && s != Clock.IDLE ? k.rest() ? "休息" : "专注" : WORDS[n];
+        int top = end ? INK : s == Clock.PAUSE ? DIM : s == Clock.IDLE ? NAME : hue;
+        if (s == Clock.IDLE && n == here()) top = top & 0xFFFFFF | (int) (255 * (1 - slide)) << 24;      // 转滚轮时让开
+        mid(c, say, m, 92 * u, 36, top, end || s == Clock.RUN || s == Clock.OVER);
+        if (s == Clock.IDLE && slide == 0 && n != FIX) { if (n > 0) arrow(c, m - 92 * u, 92 * u, -1); if (n < LAST) arrow(c, m + 92 * u, 92 * u, 1); }
+        if (n == 2 && s != Clock.IDLE) for (int j = 0; j < 4; j++) {      // 四个一轮：做完的实心，正在做的最亮，没做的空心
+            float a = m + (j * 18 - 33) * u, b = 122 * u;
+            boolean on = j == k.round();
+            p.setStyle(on || j < k.round() ? Paint.Style.FILL : Paint.Style.STROKE);
+            p.setStrokeWidth(3 * u);
+            p.setColor(on ? s == Clock.PAUSE ? NAME : INK : DIM);
+            c.drawRect(a, b, a + 12 * u, b + 12 * u, p);
+        }
+
+        // 中间：时间
+        if (pickable(n)) {
+            if (n != 2) { wheel(c, n, 0, m - 78 * u); wheel(c, n, 1, m + 78 * u); digits(c, ":", m, MID * u, 6, INK); }
+            else {
+                wheel(c, n, 0, m - 84 * u);
+                wheel(c, n, 1, m + 84 * u);
+                float gone = 1 - Math.min(1, Math.abs(slide) * 4);
+                if (gone > 0) for (int j = 0; j < 2; j++) mid(c, j == 0 ? "专注" : "休息", m + (j * 168 - 84) * u, 302 * u, 36, Color.argb((int) (255 * gone), 0x4F, 0xA9, 0xB6), false);
+            }
+        } else {
+            long q = n == 1 ? ms / 1000 : (ms + 999) / 1000;
+            String x = q >= 3600 ? q / 3600 + ":" + two(q / 60 % 60) + ":" + two(q % 60) : two(q / 60) + ":" + two(q % 60);
+            digits(c, spin(x, n), m, MID * u, q >= 3600 ? 4 : 6, s == Clock.PAUSE ? DIM : s == Clock.IDLE ? INK : hue);
+        }
+    }
+    private static final int MID = 224;                       // 时间的正中间在多高
+    private float slide;                                      // 滚轮动得多厉害：动的时候上下的数才露出来
+
+    /** 换一种的小箭头 */
+    private void arrow(Canvas c, float x, float y, int way) {
+        int q = 3 * u();
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(DIM);
+        for (int j = -3; j <= 3; j++) { float a = Math.round(x) + way * (3 - Math.abs(j)) * q; c.drawRect(a, y + j * q, a + q, y + (j + 1) * q, p); }
+    }
+    private final int[] kinds = new int[4];
+    private final boolean[] loud = new boolean[4];            // 这次变化要不要满屏乱码：暂停、接着走不用
+
+    /** 数字的笔画，9 格宽 16 格高，每一笔两格粗，拐角去掉一格。七笔：上、右上、右下、下、左下、左上、中 */
+    private static final int[] STROKES = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+    private static final int[][] SIDE = {{1, 0, 8, 2}, {7, 1, 9, 8}, {7, 8, 9, 15}, {1, 14, 8, 16}, {0, 8, 2, 15}, {0, 1, 2, 8}, {1, 7, 8, 9}};
+
+    private static final int[][] ONE = {{4, 0, 6, 14}, {2, 2, 4, 4}, {1, 14, 9, 16}};      // 1 单独画：带一撇和底座，站在正中间
+
+    /** 写时间：q 是一格几个像素，x、y 是正中间 */
+    private void digits(Canvas c, String t, float x, float y, int q, int color) {
+        q *= u();
+        float wide = -2 * q;
+        for (int j = 0; j < t.length(); j++) wide += (t.charAt(j) == ':' ? 4 : 11) * q;
+        float a = Math.round(x - wide / 2), top = Math.round(y - 8 * q);
+        path.reset();
+        for (int j = 0; j < t.length(); j++) {
+            char ch = t.charAt(j);
+            if (ch == ':') { for (int b : new int[]{4, 10}) path.addRect(a, top + b * q, a + 2 * q, top + (b + 2) * q, Path.Direction.CW); a += 4 * q; continue; }
+            if (ch == '1') for (int[] b : ONE) path.addRect(a + b[0] * q, top + b[1] * q, a + b[2] * q, top + b[3] * q, Path.Direction.CW);
+            else for (int b = 0; b < 7; b++) if ((STROKES[ch - '0'] >> b & 1) == 1) path.addRect(a + SIDE[b][0] * q, top + SIDE[b][1] * q, a + SIDE[b][2] * q, top + SIDE[b][3] * q, Path.Direction.CW);
+            a += 11 * q;
+        }
+        p.setStyle(Paint.Style.FILL);
+        if (color == DIM) p.clearShadowLayer(); else {        // 光晕：画两遍，外面一圈淡的
+            p.setColor(GLOW);
+            p.setMaskFilter(halo == null ? halo = new BlurMaskFilter(9 * u(), BlurMaskFilter.Blur.NORMAL) : halo);
+            p.setAlpha(Color.alpha(color) * 7 / 10);
+            c.drawPath(path, p);
+            p.setMaskFilter(null);
+        }
+        p.setColor(color);
+        c.drawPath(path, p);
+    }
+    private final Path path = new Path();
+    private BlurMaskFilter halo;
+
+    /** 开始时每一位先乱转，再逐个定住 */
+    private String spin(String t, int n) {
+        long at = SystemClock.uptimeMillis() - t0[n] - NOISE;
+        if (!loud[n] || at > 800) return t;
+        StringBuilder b = new StringBuilder(t);
+        for (int j = 0; j < b.length(); j++) if (b.charAt(j) != ':' && at < 220 + j * 211 % 500) b.setCharAt(j, (char) ('0' + (Math.abs(at) / 45 * 7 + j * 3) % 10));
+        return b.toString();
+    }
+
+    private void wheel(Canvas c, int n, int col, float x) {
+        boolean mine = n == here() && col == this.col[n];
+        float off = mine ? slip : 0;
+        if (mine) slide = slip != 0 || axis == 2 ? Math.min(1, slide + .2f) : Math.max(0, slide - .12f);
+        for (int d = Math.round(off) - 1; d <= Math.round(off) + 1; d++) {
+            int v = k.near(n, col, d);
+            if (v < 0) continue;
+            float a = Math.abs(d - off), y = (MID + (d - off) * ROW) * u();
+            String t = n != 2 ? two(v) : "" + v;
+            if (a < .5f) digits(c, t, x, y, 6, INK); else if (mine && slide > 0) digits(c, t, x, y + (d > off ? 12 : -12) * u(), 3, Color.argb((int) (255 * slide), 0x3A, 0x76, 0x83));
+        }
+        if (mine && slide > 0 && slide < 1) postInvalidateOnAnimation();
+    }
+
+    private void noise(Canvas c, int w, float keep) {
+        if (keep <= 0) return;
+        int u = u();
+        p.setTypeface(pixel);
+        p.setTextSize(36 * u);
+        p.setStyle(Paint.Style.FILL);
+        float cw = 22 * u, m = w / 2f;
+        for (float y = 18 * u; y < w; y += 36 * u) for (float x = m % cw; x < w; x += cw) {
+            if (Math.hypot(x - m, y - m) > m - 10 * u || rnd.nextFloat() > keep) continue;
+            p.setColor(rnd.nextInt(6) == 0 ? INK : DIM);
+            String a = Stream.at(rnd.nextInt(999));
+            c.drawText(a, Math.round(x - p.measureText(a) / 2), Math.round(y + 13 * u), p);
+        }
+    }
+
+    /** 到点：字下面落下一朵花，像盖章。t 是开始落了多少毫秒 */
+    private void seal(Canvas c, float m, long t) {
+        if (t < 0) return;
+        float q = Math.min(1, t / 340f), z = q < .55f ? 2.4f - 1.48f * q / .55f : .92f + .08f * (q - .55f) / .45f;
+        c.save();
+        c.scale(z, z, m, 366 * u());
+        flower(c, m - 40.5f * u(), 330 * u(), 3 * u(), Math.min(1, q / .55f));
+        c.restore();
+    }
+
+    // 花瓣的三种形状，和网页一样：起点，后面每 6 个数是一段曲线
+    private static final float[][] SHAPE = {
+        {-30, 14, -38, -8, -24, -27, -2, -28, 16, -29, 30, -16, 42, -3, 30, 10, 20, 20, 2, 23, -12, 25, -26, 24, -30, 14},
+        {-28, -20, -14, -32, 12, -28, 24, -14, 34, -2, 30, 20, 16, 30, 4, 34, -14, 24, -24, 10, -32, 0, -36, -12, -28, -20},
+        {-6, -34, 10, -24, 20, -4, 12, 14, 6, 28, -6, 34, -16, 36, -10, 24, -8, 14, -2, 2, 2, -10, 0, -22, -6, -34}};
+    private static final int[][] TINT = {{0xFF6FB6FF, 0xFFD3ECFF, 0xFFFFFFFF}, {0xFFFFFFFF, 0xFFEAF6FF, 0xFF8CCBFF}, {0xFFFFFFFF, 0xFFF3FAFF, 0xFFA9DAFF}, {0xFF8FDDFF, 0xFF38B2FF, 0xFF2A8BFF}};
+    private final Bitmap[] leaf = new Bitmap[4];              // 画好的花瓣，带泛光，只画一次
+
+    private Bitmap leaf(int k) {
+        if (leaf[k] != null) return leaf[k];
+        Bitmap b = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.translate(100, 100);
+        Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
+        g.setShader(new RadialGradient(0, 0, 100, new int[]{0xB0BFE4FF, 0x705DB0FF, 0x262F8BFF, 0x002F8BFF}, new float[]{0, .22f, .55f, 1}, Shader.TileMode.CLAMP));
+        c.drawCircle(0, 0, 100, g);
+        float[] s = SHAPE[k == 3 ? 1 : k];
+        Path q = new Path();
+        q.moveTo(s[0], s[1]);
+        for (int i = 2; i < s.length; i += 6) q.cubicTo(s[i], s[i + 1], s[i + 2], s[i + 3], s[i + 4], s[i + 5]);
+        g.setShader(new LinearGradient(-29, -24, 29, 22, TINT[k], null, Shader.TileMode.CLAMP));
+        c.drawPath(q, g);
+        return leaf[k] = b;
+    }
+
+    /** 到点以后，花瓣从屏边浮进来，只贴着边走 */
+    private void drift(Canvas c) {
+        float w = getWidth(), t = SystemClock.uptimeMillis() % 86400000 / 1000f;
+        for (int k = 0; k < 15; k++) {
+            float u = t / (5 + k % 5 * .7f) + k * .618f, q = u % 1;
+            java.util.Random r = new java.util.Random(((int) u) * 7919L + k * 104729L);
+            r.nextFloat();
+            double way = Math.toRadians(-58 + r.nextFloat() * 296 + (r.nextFloat() - .5f) * 26 * q);          // 避开正上方的步数
+            int kind = r.nextFloat() < .3f ? 3 : r.nextInt(3);
+            float z = w / 466 * (kind == 3 ? 7 + r.nextFloat() * 6 : 11 + r.nextFloat() * r.nextFloat() * 15) / 36, far = w * (.505f - .045f * (float) Math.sqrt(q)), turn = r.nextFloat() * 360, spin = (r.nextFloat() - .5f) * 340, f = 1 + r.nextFloat() * 1.6f;
+            c.save();
+            c.translate(w / 2 + (float) Math.cos(way) * far, w / 2 + (float) Math.sin(way) * far);
+            c.rotate(turn + spin * q);
+            c.scale(z, z * (.4f + .6f * (float) Math.abs(Math.cos(q * 5 * f + k))));
+            air.setAlpha((int) (235 * Math.min(1, q * 9) * Math.min(1, (1 - q) * 7)));
+            c.drawBitmap(leaf(kind), -100, -100, air);
+            c.restore();
+        }
+    }
+
+    private static String two(long n) { return (n < 10 ? "0" : "") + n; }
+
+    /** 刚变的时候是乱码，逐字定住 */
+    private String lock(String t, int n) {
+        long at = SystemClock.uptimeMillis() - t0[n];
+        if (loud[n]) at -= NOISE;
+        if (at > 800) return t;
+        StringBuilder b = new StringBuilder(t);
+        for (int j = 0; j < b.length(); j++) if (b.charAt(j) != ':' && at < 220 + j * 211 % 500) b.setCharAt(j, Stream.at((int) (Math.abs(at) / 45) * 17 + j * 31).charAt(0));
+        return b.toString();
+    }
+
+    /** 居中写一行，y 是字的正中间 */
+    private void mid(Canvas c, String t, float x, float y, int size, int color, boolean glow) {
+        p.setTypeface(pixel);
+        p.setTextSize(size * u());
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(color);
+        if (glow) p.setShadowLayer(getWidth() * .022f, 0, 0, GLOW);
+        c.drawText(t, Math.round(x - p.measureText(t) / 2), Math.round(y + size * u() * .36f), p);
+        p.clearShadowLayer();
+    }
+
+    private Bitmap petals;
+    /** 指令终端的那朵花，4.8 秒一明一暗 */
+    private void flower(Canvas c, float x, float y, int q, float alpha) {
+        int pad = 30 * u();
+        if (petals == null) {
+            petals = Bitmap.createBitmap(27 * q + 2 * pad, 24 * q + 2 * pad, Bitmap.Config.ARGB_8888);
+            Canvas b = new Canvas(petals);
+            Path s = new Path();
+            for (int j = 0; j < 24; j++) for (int i = 0; i < 27; i++) if (FLOWER[j].charAt(i) == '#') s.addRect(pad + i * q, pad + j * q, pad + (i + 1) * q, pad + (j + 1) * q, Path.Direction.CW);
+            Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
+            g.setColor(GLOW);
+            g.setMaskFilter(new BlurMaskFilter(12 * u(), BlurMaskFilter.Blur.NORMAL));
+            b.drawPath(s, g);
+            g.setMaskFilter(null);
+            g.setAntiAlias(false);
+            g.setColor(INK);
+            b.drawPath(s, g);
+        }
+        air.setAlpha((int) (255 * alpha * (.78 + .11 * (1 + Math.cos(SystemClock.uptimeMillis() % 4800 / 4800.0 * 2 * Math.PI)))));
+        c.drawBitmap(petals, Math.round(x) - pad, Math.round(y) - pad, air);
+    }
+    private final Paint air = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+}
