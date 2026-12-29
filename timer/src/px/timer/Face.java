@@ -12,7 +12,7 @@ import android.view.animation.DecelerateInterpolator;
  * 走着时花下面有一根短线，和指令终端一样越走越短，剩不到六分之一变红。
  * 一屏只有三样：上面一行字，中间的时间，下面一朵花。
  * 点一下：开始；合上双目时接着走。走着时点了没反应，不怕蹭到。
- * 按住，边上的圆圈跑满一圈（1 秒）：走着就合上双目，合上双目就接着走。终止故意做得难一点，免得随手放弃：合上双目时往上滑，最底下才出来 ×，4 秒后自己收起；按住 × 3 秒，圆圈跑满才终止，中途松手不算。正计时停下来就是做完，× 直接露着，点一下就收尾。刚开始不到 10 秒是点错了，按满一圈就当没开始过。番茄钟休息时终止，只结束这次休息。
+ * 按住，边上的圆圈跑满一圈（1 秒）：走着就合上双目，合上双目就接着走。终止故意做得难一点，免得随手放弃：合上双目时往上滑，最底下才出来 ×，4 秒后自己收起；按住 × 3 秒，圆圈跑满才终止，中途松手不算。刚开始不到 10 秒是点错了，按满一圈就当没开始过。番茄钟休息时终止，只结束这次休息。
  * 固定那一页：点一下就开始，按满一圈是废止，那一行变成“撤回”，留 20 秒；加号是新存一个。没开始时上下滑或转表冠选长短。左右滑，或点上面那行字的左边、右边，换一种。
  */
 final class Face extends View {
@@ -130,7 +130,7 @@ final class Face extends View {
     private boolean low(float x, float y) { return y > 396 * u() && Math.abs(x - getWidth() / 2f) < 120 * u(); }      // × 那一块
     private int need() { return ending ? 3000 : HOLD; }       // 要按多久圆圈才跑满
     /** × 现在露着吗：往上滑出来以后 4 秒，按着它时不收 */
-    private boolean open(int n) { return cross(n) && (n == 1 || ending || SystemClock.uptimeMillis() - shown < 4000); }
+    private boolean open(int n) { return cross(n) && (ending || SystemClock.uptimeMillis() - shown < 4000); }
     /** 能终止吗：合上双目时，还有番茄钟等着开始下一个时 */
     private boolean cross(int n) { return n < FIX && (k.state(n) == Clock.PAUSE || n == 2 && k.state(n) == Clock.OVER); }
     /** 按住 × 满 3 秒：终止。番茄钟在休息，就只结束这次休息；固定的终止了，回到固定那一页 */
@@ -347,7 +347,7 @@ final class Face extends View {
             from = page;
             x0 = x; y0 = yLast = y;
             speed = VelocityTracker.obtain();
-            if (axis == 0 && !(here() == 1 && open(1) && low(x, y)) && (k.state(here()) != Clock.IDLE || here() == FIX && naming == null && row(y) >= 0 && row(y) < rows().length() && !undo(row(y)))) { ending = open(here()) && low(x, y); wrong = here() < FIX && k.fresh(here(), Clock.now.getAsLong()); heldAt = SystemClock.uptimeMillis(); postDelayed(full, need()); invalidate(); }
+            if (axis == 0 && (k.state(here()) != Clock.IDLE || here() == FIX && naming == null && row(y) >= 0 && row(y) < rows().length() && !undo(row(y)))) { ending = open(here()) && low(x, y); wrong = here() < FIX && k.fresh(here(), Clock.now.getAsLong()); heldAt = SystemClock.uptimeMillis(); postDelayed(full, need()); invalidate(); }
         }
         if (speed == null) return true;
         speed.addMovement(e);
@@ -420,7 +420,6 @@ final class Face extends View {
             if (to >= 0 && to <= LAST) { did = SystemClock.uptimeMillis(); go(to, true); }
             return;
         }
-        if (n == 1 && open(1) && low(x, y)) { did = SystemClock.uptimeMillis(); end(1); return; }
         if (open(n) && low(x, y)) return;                    // × 要按住，点了不算，也不当成接着走
         if (n == LOG || k.state(n) == Clock.RUN) return;
         boolean back = n == 0 && k.state(0) == Clock.OVER && k.fix();
@@ -571,7 +570,7 @@ final class Face extends View {
         c.drawText(a, Math.round(l), 445 * u, p);
         if (side == 0) return;
         float x = Math.round(l + wa + gap + side / 2);
-        p.setColor(n == 1 ? NAME : DIM);
+        p.setColor(DIM);
         for (int j = -4; j <= 4; j++) for (int g = -1; g <= 1; g += 2) c.drawRect(x + (j * 3 - 1.5f) * u, (437 + g * j * 3 - 1.5f) * u, x + (j * 3 + 1.5f) * u, (437 + g * j * 3 + 1.5f) * u, p);
     }
 
