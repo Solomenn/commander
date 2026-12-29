@@ -10,7 +10,7 @@ import android.view.animation.DecelerateInterpolator;
 /**
  * 整块圆屏，左右六页：倒计时、正计时、番茄钟、任务、设置、记录。样子和指令终端一样：开始时满屏乱码，数字逐个定住；到点是 _CLEAR_，落一朵花。
  * 走着时底下有一根短线，和指令终端一样越走越短，剩不到六分之一变红；背后是很淡的数据流。
- * 上面一行字，中间的时间；没开始、合上双目、到点时下面有一朵花。
+ * 上面一行字，中间的时间，下面一朵花。
  * 点一下：开始；合上双目时接着走。走着时点了没反应，不怕蹭到。
  * 按住，边上的圆圈跑满一圈（1 秒）：走着就合上双目，合上双目就接着走。终止故意做得难一点，免得随手放弃：合上双目时往上滑，花的位置才出来 ×，4 秒后自己收起；按住 × 3 秒，圆圈跑满才终止，中途松手不算。番茄钟休息时终止，只结束这次休息。
  * 任务那一页是总览：左边名字，右边花了多久。点一下选中它，三种计时上面都写着它的名字；按满一圈打开它的设置；加号是新存一个。没开始时上下滑或转表冠选长短。左右滑，或点上面那行字的左边、右边，换一种。
@@ -126,7 +126,7 @@ final class Face extends View {
     }
     private long shown = -9999;                               // 什么时候往上滑出了 ×
     private boolean ending;                                   // 正按着 ×
-    private boolean low(float x, float y) { return y > 290 * u() && Math.abs(x - getWidth() / 2f) < 130 * u(); }      // × 那一块：时间下面整片都算
+    private boolean low(float x, float y) { return y > 268 * u() && Math.abs(x - getWidth() / 2f) < 130 * u(); }      // × 那一块：时间下面整片都算
     private int need() { return ending ? 3000 : HOLD; }       // 要按多久圆圈才跑满
     /** × 现在露着吗：往上滑出来以后 4 秒，按着它时不收 */
     private boolean open(int n) { return cross(n) && (ending || SystemClock.uptimeMillis() - shown < 4000); }
@@ -338,15 +338,18 @@ final class Face extends View {
         invalidate();
     }
     private void sets(Canvas c) {
-        float m = getWidth() / 2f, gap = 28 * u();
+        float m = getWidth() / 2f, gap = 28 * u(), wa = 0, wb = 0;      // 左边一列、右边一列各有多宽；整块居中，每一列靠左对齐
+        p.setTypeface(pixel);
+        p.setTextSize(36 * u());
+        for (int j = 0; j < SETS.length; j++) { wa = Math.max(wa, p.measureText(SETS[j][1])); wb = Math.max(wb, p.measureText(SETS[j][2 + now(j)])); }
+        float x = m - (wa + gap + wb) / 2;
         for (int j = 0; j < SETS.length; j++) {
             String a = SETS[j][1], b = SETS[j][2 + now(j)];
-            p.setTypeface(pixel);
-            p.setTextSize(36 * u());
-            float y = first() + (j + .5f) * high(), wa = p.measureText(a), wb = p.measureText(b), x = m - (wa + gap + wb) / 2;
+            float y = first() + (j + .5f) * high();
             boolean on = speed != null && axis == 0 && here() == SET && y0 >= first() + j * high() && y0 < first() + (j + 1) * high();      // 手指按着的那一行
-            mid(c, a, x + wa / 2, y, 36, NAME, on);
-            mid(c, b, x + wa + gap + wb / 2, y, 36, INK, on);
+            p.setTextSize(36 * u());
+            mid(c, a, x + p.measureText(a) / 2, y, 36, NAME, on);
+            mid(c, b, x + wa + gap + p.measureText(b) / 2, y, 36, INK, on);
         }
     }
 
@@ -457,18 +460,23 @@ final class Face extends View {
         String[][] l = items();
         arrow(c, m - 92 * u, HEAD * u, -1, false);
         mid(c, "任务", m, HEAD * u, 36, NAME, false);
+        float wa = 0, wb = 0;                                 // 左边一列、右边一列各有多宽；整块居中，每一列靠左对齐
+        for (String[] q : l) {
+            p.setTypeface(pixel);
+            p.setTextSize(36 * u);
+            wa = Math.max(wa, p.measureText(q[0]));
+            if (q.length > 1) { p.setTextSize(size(q[1], 230) * u); wb = Math.max(wb, p.measureText(q[1])); }
+        }
+        float x = m - (wa + gap + wb) / 2;
         for (int j = 0; j < l.length; j++) {
             float y = (ITEMS + j * ITEM) * u;
             boolean on = speed != null && axis == 0 && here() == FIX && item(y0) == j;      // 手指按着的那一行
-            if (l[j].length == 1) { mid(c, l[j][0], m, y, 36, NAME, on); continue; }
-            int big = size(l[j][1], 230);
-            p.setTypeface(pixel);
-            p.setTextSize(big * u);
-            float wb = p.measureText(l[j][1]);
             p.setTextSize(36 * u);
-            float wa = p.measureText(l[j][0]), x = m - (wa + gap + wb) / 2;
-            mid(c, l[j][0], x + wa / 2, y, 36, NAME, on);
-            mid(c, l[j][1], x + wa + gap + wb / 2, y, big, INK, on);
+            mid(c, l[j][0], x + p.measureText(l[j][0]) / 2, y, 36, NAME, on);
+            if (l[j].length == 1) continue;
+            int big = size(l[j][1], 230);
+            p.setTextSize(big * u);
+            mid(c, l[j][1], x + wa + gap + p.measureText(l[j][1]) / 2, y, big, INK, on);
         }
     }
     private int item(float y) { return (int) Math.floor((y / u() - ITEMS + ITEM / 2f) / ITEM); }
@@ -587,9 +595,10 @@ final class Face extends View {
             stream.sweep(c, w, t);
             if (t < NOISE) return;
         }
-        // 下面：花。没开始时是亮的，走着时没有，和指令终端执行时一样，暂停时是暗的，到点时像盖章一样落下来
-        if (open(n)) cross(c, m, 367 * u);                   // 往上滑出来的 ×，在花的位置
-        else if (s == Clock.OVER) seal(c, m, t - 1100); else if (s != Clock.RUN) flower(c, m - 40.5f * u, 330 * u, 3 * u, s == Clock.PAUSE ? .35f : 1);
+        // 下面：花。没开始、走着时是亮的，暂停时是暗的，到点时像盖章一样落下来
+        if (open(n)) cross(c, m, 330 * u);                   // 往上滑出来的 ×，在花的位置
+        else if (s == Clock.OVER) seal(c, m, t - 1100); else flower(c, m - 40.5f * u, 293 * u, 3 * u, s == Clock.PAUSE ? .35f : 1);
+        if (s == Clock.IDLE) bold(c, "- Click to Receive -", 24 * u, 401 * u);      // 没开始：和指令终端没任务时一样，花下面一行字
         foot(c, n);
         if (n == 0 && s == Clock.OVER) { task(c, k.name(), m, INK); mid(c, lock("_CLEAR_", n), m, MID * u, 72, CYAN, true); return; }
 
@@ -631,19 +640,19 @@ final class Face extends View {
                 wheel(c, n, 0, m - 84 * u);
                 wheel(c, n, 1, m + 84 * u);
                 float gone = 1 - Math.min(1, Math.abs(slide) * 4);
-                if (gone > 0) for (int j = 0; j < 2; j++) mid(c, j == 0 ? "专注" : "休息", m + (j * 168 - 84) * u, 302 * u, 36, Color.argb((int) (255 * gone), 0x4F, 0xA9, 0xB6), false);
+                if (gone > 0) for (int j = 0; j < 2; j++) mid(c, j == 0 ? "专注" : "休息", m + (j * 168 - 84) * u, 280 * u, 36, Color.argb((int) (255 * gone), 0x4F, 0xA9, 0xB6), false);
             }
         } else {
             long q = n == 1 ? ms / 1000 : (ms + 999) / 1000;
-            String x = q >= 3600 ? q / 3600 + ":" + two(q / 60 % 60) + ":" + two(q % 60) : two(q / 60) + ":" + two(q % 60);
-            digits(c, spin(x, n), m, MID * u, q >= 3600 ? 4 : 6, s == Clock.PAUSE ? DIM : s == Clock.IDLE ? INK : hue);
+            String x = n == 0 ? two(q / 3600) + ":" + two(q / 60 % 60) + ":" + two(q % 60) : q >= 3600 ? q / 3600 + ":" + two(q / 60 % 60) + ":" + two(q % 60) : two(q / 60) + ":" + two(q % 60);
+            digits(c, spin(x, n), m, MID * u, n == 0 ? 5 : q >= 3600 ? 4 : 6, s == Clock.PAUSE ? DIM : s == Clock.IDLE ? INK : hue);
         }
     }
     private static final int HEAD = 67;                       // 最上面那行字的正中间在多高，和指令终端的任务名一样
-    private static final int NAMED = 126;                     // 任务名的正中间在多高
+    private static final int NAMED = 119;                     // 任务名的正中间在多高
     /** 任务名：36 号放不下用 24 号；空的不写 */
     private void task(Canvas c, String t, float m, int color) { if (!t.isEmpty()) mid(c, t, m, NAMED * u(), size(t, 340), color, true); }
-    private static final int MID = 224;                       // 时间的正中间在多高
+    private static final int MID = 209;                       // 时间的正中间在多高
     private float slide;                                      // 滚轮动得多厉害：动的时候上下的数才露出来
 
     private int graceSeen = -1;                               // 屏上写着的层数
@@ -665,6 +674,17 @@ final class Face extends View {
         p.setStyle(Paint.Style.FILL);
         p.setColor(graceDown && now - graceAt < 1200 ? RED : REST);
         c.drawText(a, Math.round((getWidth() - p.measureText(a)) / 2), 445 * u, p);
+    }
+    private void bold(Canvas c, String t, float s, float base) {
+        p.setTypeface(pixel);
+        p.setTextSize(s);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(INK);
+        p.setShadowLayer(getWidth() * .022f, 0, 0, GLOW);
+        int x = Math.round((getWidth() - p.measureText(t)) / 2);
+        c.drawText(t, x, base, p);
+        p.clearShadowLayer();
+        c.drawText(t, x + s / 12, base, p);
     }
     private void cross(Canvas c, float x, float y) {
         int u = u();
@@ -763,8 +783,8 @@ final class Face extends View {
         if (t < 0) return;
         float q = Math.min(1, t / 340f), z = q < .55f ? 2.4f - 1.48f * q / .55f : .92f + .08f * (q - .55f) / .45f;
         c.save();
-        c.scale(z, z, m, 366 * u());
-        flower(c, m - 40.5f * u(), 330 * u(), 3 * u(), Math.min(1, q / .55f));
+        c.scale(z, z, m, 329 * u());
+        flower(c, m - 40.5f * u(), 293 * u(), 3 * u(), Math.min(1, q / .55f));
         c.restore();
     }
 
