@@ -91,6 +91,7 @@ final class Face extends View {
 
     private void go(int n, boolean slide) {
         getContext().getSharedPreferences("t", 0).edit().putInt("page", n).putInt("near", n < FIX ? n : getContext().getSharedPreferences("t", 0).getInt("near", 0)).apply();      // near：最近看过的是哪种计时
+        if (n != LOG) { kind = 0; deep = 0; }
         if (glide != null) glide.cancel();
         if (!slide) { page = n; invalidate(); return; }
         glide = ValueAnimator.ofFloat(page, n).setDuration(Math.round(60 + 200 * Math.min(1, Math.abs(n - page))));
@@ -254,74 +255,95 @@ final class Face extends View {
         }
     }
     // ---- 记录那一页 ----
-    private float deep, tall;                                 // 往下滚了多少；所有的日子一共多高
-    private final java.util.List<Object[]> days = new java.util.ArrayList<>();      // {哪天, 那天的记录}，新的在前
-    private String had = "";                                  // 算好的是哪一次的；变了才重新读文件
+    private float deep, tall;                                 // 往下滚了多少；一共多高
+    private int kind;                                         // 看的是哪一段：0 日、1 周、2 月、3 年
+    private java.util.List<Object[]> days = new java.util.ArrayList<>();      // 这一段的记录，见 Log.range
+    private volatile String had = "";                         // 算好的是哪一段、哪一次的；变了才重新读文件
+    private static final int TABS = 238;                      // 日、周、月、年那几个字在多高
 
-    /** 和指令终端的每日记录一样：一朵花，下面每天是日期、时间线，再一次一次列出来，新的在上面，最后是一共多久。没走完的名字是暗的 */
+    /** 和指令终端的每日记录一样：一朵花，日期，日、周、月、年换着看。日、周、月先是时间线，再一次一次列出来，新的在上面，没走完的名字是暗的；年一行是一个月。最后是一共多久 */
     private void log(Canvas c) {
-        int w = getWidth(), u = u();
+        int w = getWidth(), u = u(), k0 = kind;
         float m = w / 2f;
-        String now = Log.day(Clock.now.getAsLong()) + "/" + Log.stamp;
-        if (!now.equals(had)) {
-            had = now;
-            days.clear();
+        String day = Log.day(Clock.now.getAsLong()), want = kind + "/" + day + "/" + Log.stamp;
+        if (!want.equals(had)) {
+            if (!had.startsWith(kind + "/" + day)) days = new java.util.ArrayList<>();
+            had = want;
             Log g = new Log(getContext());
-            java.util.List<String> l = g.days();
-            for (String x : l.subList(0, Math.min(31, l.size()))) days.add(new Object[]{x, g.read(x)});
+            if (kind == 0) days = g.range(0, day);
+            else new Thread(() -> { java.util.List<Object[]> l = g.range(k0, day); post(() -> { if (want.equals(had)) { days = l; invalidate(); } }); }).start();      // 一年要读很多文件，放在后台
         }
-        flower(c, m - 40.5f * u, 66 * u - deep, 3 * u, days.isEmpty() ? .35f : 1);
-        float y = 186 * u - deep;
-        if (days.isEmpty()) { mid(c, head(Log.day(Clock.now.getAsLong())), m, y, 36, NAME, false); tall = 0; return; }
+        boolean none = days.isEmpty();
+        flower(c, m - 40.5f * u, 66 * u - deep, 3 * u, none ? .35f : 1);
+        mid(c, Log.title(kind, day), m, 186 * u - deep, 36, none ? NAME : INK, !none);
+        for (int j = 0; j < 4; j++) mid(c, "日周月年".substring(j, j + 1), m + (j - 1.5f) * 66 * u, TABS * u - deep, 36, j == kind ? INK : DIM, j == kind);
+        float y = 290 * u - deep;
+        if (none) { tall = 0; return; }
+        if (kind < 3) y = lines(c, y);
+        long all = 0;
         for (Object[] o : days) {
+            if (kind == 3) {
+                all += (long) o[1];
+                if (y > -40 * u && y < w + 40 * u) mid(c, Integer.parseInt(((String) o[0]).substring(4)) + "月  " + Log.span((long) o[1]), m, y, 36, INK, false);
+                y += 62 * u;
+                continue;
+            }
             org.json.JSONArray l = (org.json.JSONArray) o[1];
-            mid(c, head((String) o[0]), m, y, 36, INK, true);
-            if (y > -120 * u && y < w) line(c, (String) o[0], l, y + 42 * u);
-            y += 146 * u;
-            long sum = 0;
+            all += Log.sum(l);
+            if (kind > 0) { mid(c, Log.title(0, (String) o[0]), m, y, 36, INK, true); y += 62 * u; }
             for (int j = l.length() - 1; j >= 0; j--, y += 108 * u) {
                 org.json.JSONObject r = l.optJSONObject(j);
-                sum += r.optLong("ms");
                 if (y < -80 * u || y > w + 40 * u) continue;
                 mid(c, fit(r.optString("t"), 300 * u), m, y, 36, r.has("x") ? DIM : INK, false);
                 mid(c, new java.text.SimpleDateFormat("HH:mm", java.util.Locale.CHINA).format(new java.util.Date(r.optLong("at"))) + "  " + Log.span(r.optLong("ms")), m, y + 42 * u, 36, NAME, false);
             }
-            mid(c, "共 " + Log.span(sum), m, y, 36, NAME, false);
-            y += 116 * u;
         }
-        tall = y + deep - 116 * u;
+        mid(c, "共 " + Log.span(all), m, y, 36, NAME, false);
+        tall = y + deep;
     }
-    private static String head(String day) { return "- " + Integer.parseInt(day.substring(4, 6)) + "月" + Integer.parseInt(day.substring(6)) + "日 -"; }
 
-    /** 时间线，和指令终端的一样：按钟点画，亮的是走着的，暗的是没走完就终止的，断开的地方是合上双目或没在计时，下面写钟点 */
-    private void line(Canvas c, String day, org.json.JSONArray l, float y) {
-        int u = u();
-        float lo = 24, hi = 0, x0 = 83 * u, x1 = 383 * u;
-        java.util.List<float[]> g = new java.util.ArrayList<>();
-        for (int j = 0; j < l.length(); j++) {
-            org.json.JSONArray r = l.optJSONObject(j).optJSONArray("g");
-            for (int i = 0; r != null && i < r.length(); i++) g.add(new float[]{Log.hour(r.optJSONArray(i).optLong(0), day), Log.hour(r.optJSONArray(i).optLong(1), day), l.optJSONObject(j).has("x") ? 0 : 1});
+    /** 时间线，和指令终端的一样：一天一条，同一个钟点上下对齐；亮的是走着的，暗的是没走完就终止的，断开的地方是合上双目或没在计时。只有一天时钟点写在下面，好几天时写在最上面，左边是几日。返回画到多高 */
+    private float lines(Canvas c, float y) {
+        int u = u(), w = getWidth();
+        float lo = 24, hi = 0, x0 = (kind == 0 ? 83 : 122) * u, x1 = (kind == 0 ? 383 : 392) * u;
+        java.util.List<java.util.List<float[]>> all = new java.util.ArrayList<>();
+        for (Object[] o : days) {
+            java.util.List<float[]> g = new java.util.ArrayList<>();
+            org.json.JSONArray l = (org.json.JSONArray) o[1];
+            for (int j = 0; j < l.length(); j++) {
+                org.json.JSONArray r = l.optJSONObject(j).optJSONArray("g");
+                for (int i = 0; r != null && i < r.length(); i++) g.add(new float[]{Log.hour(r.optJSONArray(i).optLong(0), (String) o[0]), Log.hour(r.optJSONArray(i).optLong(1), (String) o[0]), l.optJSONObject(j).has("x") ? 0 : 1});
+            }
+            for (float[] x : g) { lo = Math.min(lo, x[0]); hi = Math.max(hi, x[1]); }
+            all.add(g);
         }
-        for (float[] x : g) { lo = Math.min(lo, x[0]); hi = Math.max(hi, x[1]); }
-        if (hi <= lo) return;
+        if (hi <= lo) return y;
         lo = (float) Math.floor(lo);
         hi = Math.min(24, (float) Math.ceil(hi));
         if (hi - lo < 2) { hi = Math.min(24, lo + 2); lo = hi - 2; }
         int gap = 6;
         for (int h : new int[]{6, 4, 3, 2, 1}) if ((hi - lo) / h <= 5) gap = h;
-        float q = (x1 - x0) / (hi - lo);
+        float q = (x1 - x0) / (hi - lo), num = kind == 0 ? y + 40 * u : y;
+        y += kind == 0 ? -12 * u : 18 * u;
+        float end = y + all.size() * 34 * u;
         p.setStyle(Paint.Style.FILL);
         for (int h = (int) Math.ceil(lo / gap) * gap; h <= hi; h += gap) {
             p.setColor(TRACK);
-            c.drawRect(x0 + (h - lo) * q, y, x0 + (h - lo) * q + u, y + 34 * u, p);
-            mid(c, "" + h, x0 + (h - lo) * q, y + 52 * u, 24, NAME, false);
+            c.drawRect(x0 + (h - lo) * q, y, x0 + (h - lo) * q + u, end, p);
+            mid(c, "" + h, x0 + (h - lo) * q, num, 24, NAME, false);
         }
-        p.setColor(TRACK);
-        c.drawRect(x0, y + 17 * u, x1, y + 18 * u, p);
-        for (float[] x : g) {
-            p.setColor(x[2] > 0 ? CYAN : DIM);
-            c.drawRect(x0 + (x[0] - lo) * q, y + 12 * u, Math.max(x0 + (x[1] - lo) * q, x0 + (x[0] - lo) * q + 2 * u), y + 22 * u, p);
+        for (int j = 0; j < all.size(); j++, y += 34 * u) {
+            if (y < -34 * u || y > w) continue;
+            if (kind > 0) { String t = Integer.parseInt(((String) days.get(j)[0]).substring(6)) + "日"; p.setTypeface(pixel); p.setTextSize(24 * u); mid(c, t, x0 - 14 * u - p.measureText(t) / 2, y + 17 * u, 24, NAME, false); }
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(TRACK);
+            c.drawRect(x0, y + 17 * u, x1, y + 18 * u, p);
+            for (float[] x : all.get(j)) {
+                p.setColor(x[2] > 0 ? CYAN : DIM);
+                c.drawRect(x0 + (x[0] - lo) * q, y + 12 * u, Math.max(x0 + (x[1] - lo) * q, x0 + (x[0] - lo) * q + 2 * u), y + 22 * u, p);
+            }
         }
+        return end + (kind == 0 ? 66 : 50) * u;
     }
 
     // ---- 设置那一页：和指令终端的设置页一样，一行写一样，名字暗，值亮，点一下换成下一个值 ----
@@ -519,6 +541,15 @@ final class Face extends View {
         if (y < 120 * u && n != LOG && (k.state(n) == Clock.IDLE || runs(n, way))) {        // 最上面：左边的箭头、右边的箭头
             int to = n + way;
             if (to >= 0 && to <= LAST) { did = SystemClock.uptimeMillis(); go(to, true); }
+            return;
+        }
+        if (n == LOG) {                                       // 日、周、月、年
+            int j = (int) Math.floor((x - getWidth() / 2f) / (66 * u)) + 2;
+            if (Math.abs(y - (TABS * u - deep)) > 30 * u || j < 0 || j > 3 || j == kind) return;
+            kind = j;
+            deep = 0;
+            feel(HapticFeedbackConstants.VIRTUAL_KEY);
+            invalidate();
             return;
         }
         if (open(n) && low(x, y)) return;                    // × 要按住，点了不算，也不当成接着走

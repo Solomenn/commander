@@ -47,6 +47,42 @@ final class Log {
         return ms;
     }
 
+    /** kind 是 0 日、1 周、2 月、3 年：day 所在的那一段从哪天开始，一周从周一开始；和指令终端一样 */
+    static String first(int kind, String day) {
+        if (kind == 2) return day.substring(0, 6) + "01";
+        if (kind == 3) return day.substring(0, 4) + "0101";
+        if (kind == 0) return day;
+        Calendar c = at(day);
+        c.add(Calendar.DATE, -((c.get(Calendar.DAY_OF_WEEK) + 5) % 7));
+        return day(c.getTimeInMillis());
+    }
+    private static Calendar at(String day) { Calendar c = Calendar.getInstance(); c.clear(); c.set(Integer.parseInt(day.substring(0, 4)), Integer.parseInt(day.substring(4, 6)) - 1, Integer.parseInt(day.substring(6)), 12, 0); return c; }
+    private static String md(String day) { return Integer.parseInt(day.substring(4, 6)) + "月" + Integer.parseInt(day.substring(6)) + "日"; }
+    /** 那一段叫什么：- 12月28日 -、12月28日 - 1月3日、- 2026年12月 -、- 2026年 - */
+    static String title(int kind, String day) {
+        if (kind == 0) return "- " + md(day) + " -";
+        if (kind == 2) return "- " + day.substring(0, 4) + "年" + Integer.parseInt(day.substring(4, 6)) + "月 -";
+        if (kind == 3) return "- " + day.substring(0, 4) + "年 -";
+        Calendar c = at(first(1, day));
+        c.add(Calendar.DATE, 6);
+        return md(first(1, day)) + " - " + md(day(c.getTimeInMillis()));
+    }
+    /** day 所在的那一段的记录，新的在前。日、周、月是 {哪天, 那天的记录}，年是 {哪个月, 那个月一共多少毫秒} */
+    List<Object[]> range(int kind, String day) {
+        List<Object[]> l = new ArrayList<>();
+        String from = first(kind, day);
+        for (String d : days()) {
+            if (d.compareTo(from) < 0 || d.compareTo(day) > 0) continue;
+            JSONArray r = read(d);
+            if (kind < 3) { l.add(new Object[]{d, r}); continue; }
+            Object[] z = l.isEmpty() ? null : l.get(l.size() - 1);
+            if (z == null || !z[0].equals(d.substring(0, 6))) l.add(z = new Object[]{d.substring(0, 6), 0L});
+            z[1] = (long) z[1] + sum(r);
+        }
+        return l;
+    }
+    static long sum(JSONArray r) { long ms = 0; for (int k = 0; k < r.length(); k++) ms += r.optJSONObject(k).optLong("ms"); return ms; }
+
     /** 25分、1小时5分、40秒 */
     static String span(long ms) {
         long m = Math.round(ms / 60000.0);
