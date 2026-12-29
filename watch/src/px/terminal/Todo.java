@@ -142,7 +142,8 @@ final class Todo extends Page {
         ArrayList<String> l = wrap(q.x, right() - left() - 44 * unit(), 2);
         Row r = add(PLAN, k, l.size(), l, left(), 24);
         String more = q.err.isEmpty() ? q.ask : q.err;
-        if (more.isEmpty()) l.add("");                        // 正在拆：这一行画四个乱码
+        if (q.off) l.add("等手表连上网");
+        else if (more.isEmpty()) l.add("");                        // 正在拆：这一行画四个乱码
         else { l.addAll(wrap(more, right() - left(), 5)); l.add(q.err.isEmpty() ? "答" : q.to.isEmpty() ? "再纺织一次" : "再改一次"); }
         r.h = l.size() * line() + 24 * unit();
     }
@@ -377,9 +378,9 @@ final class Todo extends Page {
         if (r.kind == NEW) { put(c, r.lines.get(0), r.left, base, 36, INK, true); return; }
         if (r.kind == PLAN) {
             Link.Plan q = plans.get(r.task);
-            boolean run = q.err.isEmpty() && q.ask.isEmpty();
+            boolean run = q.err.isEmpty() && q.ask.isEmpty() && !q.off;
             for (int k = 0; k < r.lines.size(); k++) {
-                boolean title = k < r.step, act = !run && k == r.lines.size() - 1;      // act：能点的那几个字，和 + 纺织 一样亮
+                boolean title = k < r.step, act = !run && !q.off && k == r.lines.size() - 1;      // act：能点的那几个字，和 + 纺织 一样亮
                 put(c, run && !title ? v.junk(4) : r.lines.get(k), r.left, base + k * line(), 36, title ? 0xFFDCE5EE : act ? INK : q.err.isEmpty() ? CYAN : RED, act || run && !title || on);
             }
             cross(c, right() - 14 * u, y + 23 * u, on ? INK : MUTE);

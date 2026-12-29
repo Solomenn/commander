@@ -108,9 +108,11 @@ final class Llm {
                 try { m = new JSONObject(r).getJSONObject("error").getString("message"); } catch (Exception ignored) { }
                 throw new Exception("LLM 返回 " + code + "：" + (m.length() > 160 ? m.substring(0, 160) : m));
             }
-            JSONObject bad = new JSONObject(r).optJSONObject("error");   // 联网搜到一半出错时，状态码还是 200
+            JSONObject all;
+            try { all = new JSONObject(r); } catch (org.json.JSONException e) { throw new java.io.EOFException(); }      // 只收到半截
+            JSONObject bad = all.optJSONObject("error");   // 联网搜到一半出错时，状态码还是 200
             if (bad != null) throw new Exception("LLM 出错：" + bad.optString("message"));
-            String t = new JSONObject(r).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content", "");
+            String t = all.getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content", "");
             t = t.replaceAll("(?s)<think>.*?</think>", "").trim();
             if (t.isEmpty()) throw new Exception("LLM 只回了空白，再试一次。");
             return t;

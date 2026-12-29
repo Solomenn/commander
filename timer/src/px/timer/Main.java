@@ -25,7 +25,7 @@ public final class Main extends Activity {
 
     @Override public void onBackPressed() { if (!face.back()) super.onBackPressed(); }
 
-    /** 用手表自己的输入法写固定的名字，写好交给 done */
+    /** 用手表自己的输入法写固定的名字，写好交给 done；空着就是不要名字 */
     void name(java.util.function.Consumer<String> done) {
         float u = getResources().getDisplayMetrics().widthPixels / 466f;
         Dialog d = new Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
@@ -43,7 +43,7 @@ public final class Main extends Activity {
         ok.setText("确定");
         ok.setPadding(Math.round(40 * u), Math.round(24 * u), Math.round(40 * u), Math.round(24 * u));
         for (TextView t : new TextView[]{e, ok}) { t.setTypeface(Typeface.createFromAsset(getAssets(), "pixel.otf")); t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 36 * u); t.setGravity(Gravity.CENTER); t.setTextColor(0xFFD6FFFF); t.setHintTextColor(0xFF4FA9B6); }
-        Runnable go = () -> { String x = e.getText().toString().trim(); if (x.isEmpty()) return; d.dismiss(); done.accept(x); };
+        Runnable go = () -> { String x = e.getText().toString().trim(); d.dismiss(); done.accept(x); };
         ok.setOnClickListener(v -> go.run());
         e.setOnEditorActionListener((v, a, k) -> { go.run(); return true; });
         l.addView(e, new LinearLayout.LayoutParams(-1, -2));

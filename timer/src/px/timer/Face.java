@@ -112,7 +112,7 @@ final class Face extends View {
         if (n == FIX) { int j = real(row(y0)); gone = k.fixed().optJSONObject(j); goneAt = j; goneT = SystemClock.uptimeMillis(); k.drop(j); scroll(0); }
         else if (s == Clock.RUN) k.tap(n, Clock.now.getAsLong());
         else if (n == 2 && s == Clock.PAUSE && k.rest()) k.skip();
-        else { boolean back = n == 0 && !k.name().isEmpty(); k.clear(n); if (back) go(FIX, true); }
+        else { boolean back = n == 0 && k.fix(); k.clear(n); if (back) go(FIX, true); }
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         Ring.act(getContext(), "hush");
         invalidate();
@@ -178,6 +178,7 @@ final class Face extends View {
             float far = p.measureText(t), off = Math.abs(y - m) + 14 * u, half = (float) Math.sqrt(Math.max(0, (m - 34 * u) * (m - 34 * u) - off * off)), a = m - Math.min(150 * u, half), b = m + Math.min(150 * u, half);
             if (half < 60 * u) continue;                       // 滚到圆屏上下两头，放不下了
             String name = end ? turn("废止") : fit(l.optJSONObject(j).optString("t"), b - a - far - 20 * u);
+            if (name.isEmpty()) { mid(c, t, a + far / 2, y, 36, INK, false); continue; }      // 没起名字：只写时长，在名字的位置
             mid(c, name, a + p.measureText(name) / 2, y, 36, INK, end);
             mid(c, t, b - far / 2, y, 36, NAME, false);
         }
@@ -352,7 +353,7 @@ final class Face extends View {
             return;
         }
         if (n == LAST || k.state(n) == Clock.RUN) return;
-        boolean back = n == 0 && k.state(0) == Clock.OVER && !k.name().isEmpty();
+        boolean back = n == 0 && k.state(0) == Clock.OVER && k.fix();
         k.tap(n, Clock.now.getAsLong());
         if (back) go(FIX, true);                             // 固定的做完了，回到固定那一页
         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -437,7 +438,7 @@ final class Face extends View {
 
         // 上面：一行字
         boolean end = n == here() && turning() && s != Clock.RUN;
-        String say = end ? turn("终止") : s == Clock.PAUSE ? "合上双目" : n == FIX ? fit(naming, 230 * u) : n == 0 && !k.name().isEmpty() ? fit(k.name(), 230 * u) : n == 2 && s != Clock.IDLE ? k.rest() ? "休息" : "专注" : WORDS[n];
+        String say = end ? turn("终止") : s == Clock.PAUSE ? "合上双目" : n == FIX && !naming.isEmpty() ? fit(naming, 230 * u) : n == 0 && !k.name().isEmpty() ? fit(k.name(), 230 * u) : n == 2 && s != Clock.IDLE ? k.rest() ? "休息" : "专注" : WORDS[n];
         int top = end ? INK : s == Clock.PAUSE ? DIM : s == Clock.IDLE ? NAME : hue;
         if (s == Clock.IDLE && n == here()) top = top & 0xFFFFFF | (int) (255 * (1 - slide)) << 24;      // 转滚轮时让开
         mid(c, say, m, 92 * u, 36, top, end || s == Clock.RUN || s == Clock.OVER);

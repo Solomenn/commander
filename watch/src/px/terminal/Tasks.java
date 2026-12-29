@@ -77,7 +77,9 @@ final class Tasks {
     static String clock(int c) { return c / 60 + (c % 60 < 10 ? ":0" : ":") + c % 60; }
 
     /** 定在每天 c 点；c 是 -1 就取消。还没动手的先放到下面，等到点 */
-    static synchronized void clock(Store st, String id, int c) throws Exception {
+    static void clock(Store st, String id, int c) throws Exception { clock(st, id, c, false); }
+    /** 正在做的留着，做完这遍再等到点；wait 是刚纺织出来的，直接去等 */
+    private static synchronized void clock(Store st, String id, int c, boolean wait) throws Exception {
         JSONArray a = all(st), r = rest(st);
         JSONObject t = take(r, id);
         if (t != null) { keep(t, false, c); (c < 0 ? a : r).put(t); }
@@ -85,7 +87,7 @@ final class Tasks {
             t = a.getJSONObject(k);
             if (!t.optString("id").equals(id)) continue;
             keep(t, false, c);
-            if (c >= 0 && !t.has("did") && count(marks(t)) == 0) { a.remove(k); r.put(t); }
+            if (c >= 0 && (wait || k > 0) && !t.has("did") && count(marks(t)) == 0) { a.remove(k); r.put(t); }
             break;
         }
         rest(st, r);
@@ -149,6 +151,44 @@ final class Tasks {
     }
 
     /** 撤回微调：换回改之前的那一份，放回原来的位置 */
+    /** iPhone 或 Mac 自己问完 LLM，把任务放进来。l 里每个：t 任务，r 放到下面等着，x 换掉哪个旧的；tuned 是微调，做到哪一步按现在的算。和网页的 OPS.put 一样 */
+    static synchronized void put(Store st, JSONArray l, boolean tuned) throws Exception {
+        for (int j = 0; j < l.length(); j++) {
+            JSONObject e = l.getJSONObject(j), t = new JSONObject(e.getJSONObject("t").toString()), old = null;
+            String x = e.optString("x"), id = x.isEmpty() ? t.optString("id") : x;
+            JSONArray a = all(st), r = rest(st);
+            int i = -1, z = -1;
+            for (int k = 0; k < a.length(); k++) if (a.getJSONObject(k).optString("id").equals(id)) { i = k; old = a.getJSONObject(k); }
+            for (int k = 0; k < r.length(); k++) if (r.getJSONObject(k).optString("id").equals(id)) { z = k; old = old == null ? r.getJSONObject(k) : old; }
+            if (tuned && old == null) continue;
+            if (old != null && x.isEmpty()) {
+                JSONArray n = t.getJSONArray("steps"), o = old.getJSONArray("steps");
+                int first = -1;
+                for (int k = 0; k < n.length(); k++) {
+                    JSONObject s = n.getJSONObject(k);
+                    for (int m = 0; m < o.length(); m++) if (o.getJSONObject(m).optString("s").equals(s.optString("s"))) { if (o.getJSONObject(m).optBoolean("d")) s.put("d", true); else s.remove("d"); }
+                    if (first < 0 && !s.optBoolean("d")) first = k;
+                }
+                if (first < 0) continue;
+                if (old.has("did")) t.put("did", old.get("did"));
+                if (n.getJSONObject(t.optInt("i")).optBoolean("d")) t.put("i", first);
+            }
+            if (tuned) st.p.edit().putString("tuned", old.toString()).putInt("tunedAt", i).apply();
+            if (i >= 0) a.remove(i);
+            if (z >= 0) r.remove(z);
+            if (e.has("r")) r = into(r, z, t); else a = into(a, i, t);
+            rest(st, r);
+            save(st, a);
+        }
+    }
+    /** 把 t 放到第 k 个；k 是 -1 就放最后 */
+    private static JSONArray into(JSONArray a, int k, JSONObject t) {
+        JSONArray n = new JSONArray();
+        for (int j = 0; j < a.length(); j++) { if (j == k) n.put(t); n.put(a.opt(j)); }
+        if (k < 0 || k >= a.length()) n.put(t);
+        return n;
+    }
+
     static synchronized void untune(Store st, String id) throws Exception {
         String g = st.p.getString("tuned", "");
         if (g.isEmpty() || !new JSONObject(g).optString("id").equals(id)) return;
@@ -398,6 +438,7 @@ final class Tasks {
         String words = say.replaceFirst("\n粗细：[粗中细]", "").trim();
         JSONArray a = all(st);
         java.util.Map<String, Integer> times = new java.util.LinkedHashMap<>();
+        java.util.Set<String> fresh = new java.util.HashSet<>();      // 新拆出来的
         for (int k = 0; k < raw.length() && k < 5; k++) {
             JSONObject o = raw.getJSONObject(k);
             JSONArray steps = o.has("steps") ? clean(o.getJSONArray("steps"), 100) : new JSONArray(), r = rest(st);
@@ -411,6 +452,7 @@ final class Tasks {
                 continue;
             }
             String id = id();
+            fresh.add(id);
             if (minutes(o) >= 0) times.put(id, minutes(o));     // 他说了每天几点：放到下面，等到点
             JSONObject t = new JSONObject().put("id", id).put("title", cut(o.optString("title", "未命名"), 24))
                 .put("who", cut(o.optString("who", "受令者"), 10)).put("steps", steps).put("i", 0).put("v", 2).put("w", words);
@@ -421,7 +463,7 @@ final class Tasks {
             else { r.remove(wait); rest(st, r); a.put(t); }
         }
         save(st, a);
-        for (java.util.Map.Entry<String, Integer> e : times.entrySet()) clock(st, e.getKey(), e.getValue());
+        for (java.util.Map.Entry<String, Integer> e : times.entrySet()) clock(st, e.getKey(), e.getValue(), fresh.contains(e.getKey()));
     }
 
     /** 完成编号是 s 的这一步。s 不是正在做的那一步时不动，返回 false（例如 iPhone 和手表先后都点了 CLEAR ）。 */

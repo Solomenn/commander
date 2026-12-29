@@ -102,7 +102,9 @@ final class Clock {
     }
 
     // ---- 固定：存好名字和时长，点一下就用倒计时走，做完不消失 ----
-    /** 倒计时正在走的是哪个固定；不是固定就是空的 */
+    /** 倒计时正在走的是不是固定 */
+    boolean fix() { return p.getLong("len", 0) > 0; }
+    /** 倒计时正在走的固定叫什么；没起名字、不是固定，就是空的 */
     String name() { return p.getString("name", ""); }
     org.json.JSONArray fixed() { try { return new org.json.JSONArray(p.getString("fixed", "[]")); } catch (org.json.JSONException e) { return new org.json.JSONArray(); } }
     /** 存一个，时长是滚轮上选好的 */

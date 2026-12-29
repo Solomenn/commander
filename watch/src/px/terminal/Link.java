@@ -32,25 +32,60 @@ public final class Link extends Service {
     /** 熄屏时屏上是指令终端吗：是，再亮屏就直接回到它，不停在锁屏或表盘；他自己退出去的，就不回 */
     static boolean front;
     private final BroadcastReceiver lit = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { if (front) show(); }
+        @Override public void onReceive(Context c, Intent i) {
+            if (front) show();
+            if (!online || SystemClock.elapsedRealtime() - lastLine > 60000) { cpu.acquire(20000); reconnect(); }      // 中转服务每 45 秒左右发一次心跳：超过 60 秒没动静，就是熄屏时断了
+        }
     };
 
-    private PowerManager.WakeLock cpu;
+    private PowerManager.WakeLock cpu, awake;                  // cpu：收到消息后别睡；awake：LLM 在想时别睡。分开两个，免得收到一条消息就把等 LLM 的时间改短
+    private android.net.wifi.WifiManager.WifiLock wifi;       // LLM 在想时别关 Wi-Fi
     private final java.util.Set<String> dropped = java.util.concurrent.ConcurrentHashMap.newKeySet();   // iPhone 或 Mac 上点了不拆、不等的消息编号
     private final Beep beep = new Beep();
 
     static volatile String tuned = "";   // 手表上刚说完、改好了的任务编号，任务页据此给出撤回
 
+    /** 问 LLM，一次要等几十秒。这期间手表不睡、不关 Wi-Fi；连接断了就等网络回来再问，最多问 3 次。他不要了就不再问 */
+    private JSONObject steady(String id, java.util.concurrent.Callable<JSONObject> ask) throws Exception {
+        try {
+            for (int k = 1; ; k++) {
+                net(id);
+                awake.acquire(400000);
+                wifi.acquire();
+                long t = SystemClock.elapsedRealtime();
+                try { return ask.call(); }
+                catch (java.io.IOException e) {
+                    android.util.Log.w("px", "第 " + k + " 次问 LLM，" + (SystemClock.elapsedRealtime() - t) / 1000 + " 秒后断了", e);      // adb logcat -s px 看得到
+                    if (!online && (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException || e instanceof java.net.NoRouteToHostException)) { k--; wifi.release(); awake.release(); Thread.sleep(3000); continue; }      // 根本没连出去，中转站也连不上：是手表没网，不算问过
+                    if (k == 3 || e instanceof java.net.SocketTimeoutException || dropped.contains(id)) throw e;
+                }
+                Thread.sleep(2000);
+                state(id, "got", "");                         // 网页从现在重新算等了多久
+            }
+        } finally { wifi.release(); awake.release(); }
+    }
+
+    /** 手表没网就等着，任务页上写“等手表连上网”，连上了再往下走；他不要了就不等 */
+    private void net(String id) throws Exception {
+        Plan p = plan(id);
+        while (getSystemService(ConnectivityManager.class).getActiveNetwork() == null || !online) {
+            if (dropped.contains(id)) throw new java.io.IOException();
+            if (p != null && !p.off) { p.off = true; planTurn++; changed.run(); }
+            Thread.sleep(1000);
+        }
+        if (dropped.contains(id)) throw new java.io.IOException();
+        if (p != null && p.off) { p.off = false; planTurn++; changed.run(); }
+    }
+
     /** 交给 LLM 拆：拆好了放进任务表；它要问就把提问发给三端 */
     private void think(String id, String x, String to) {
         state(id, "got", "");
-        cpu.acquire(330000);
         llm.execute(() -> {
             try {
                 if (!to.isEmpty()) {                           // 微调：按他说的改 to 这个任务
                     JSONObject t = Tasks.find(st, to), step = Tasks.step(st);
                     if (t == null) throw new Exception("这个任务已经不在了。");
-                    JSONObject o = Llm.tune(st, t, x);
+                    JSONObject o = steady(id, () -> Llm.tune(st, t, x));
                     if (dropped.contains(id)) return;
                     String ask = o.optString("ask").trim();
                     if (!ask.isEmpty()) { state(id, "ask", ask); if (plan(id) != null) plan(id).ask = ask; return; }
@@ -64,7 +99,7 @@ public final class Link extends Service {
                     return;
                 }
                 JSONObject was = Tasks.head(st);
-                JSONObject o = Llm.plan(st, x);
+                JSONObject o = steady(id, () -> Llm.plan(st, x));
                 if (dropped.contains(id)) return;
                 JSONArray got = o.optJSONArray("tasks");
                 if (got == null || got.length() == 0) { String ask = o.getString("ask").trim(); state(id, "ask", ask); if (plan(id) != null) plan(id).ask = ask; return; }
@@ -84,8 +119,8 @@ public final class Link extends Service {
         try { send(new JSONObject().put("t", what).put("id", p == null ? "" : p.id).put("x", x).put("d", p == null ? "" : p.x).put("to", p == null ? "" : p.to)); } catch (Exception ignored) { }
     }
 
-    /** 一件正在纺织的事，哪一端发起的都算。x 是原话；say 是交给 LLM 的话，答过提问的带着问和答；ask 是 LLM 的提问；err 是没拆成的原因；to 是要微调的任务编号，空的就是新的事 */
-    static final class Plan { String id, x, say, to = "", ask = "", err = ""; }
+    /** 一件正在纺织的事，哪一端发起的都算。x 是原话；say 是交给 LLM 的话，答过提问的带着问和答；ask 是 LLM 的提问；off 是手表没网，等着；err 是没拆成的原因；to 是要微调的任务编号，空的就是新的事 */
+    static final class Plan { String id, x, say, to = "", ask = "", err = ""; boolean off; }
     static final java.util.List<Plan> plans = new java.util.concurrent.CopyOnWriteArrayList<>();
     static volatile int planTurn;                             // 上面这些每变一次加一，任务页据此重排
 
@@ -123,6 +158,10 @@ public final class Link extends Service {
         st = Store.get(this);
         cpu = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "px:msg");
         cpu.setReferenceCounted(false);
+        awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "px:llm");
+        awake.setReferenceCounted(false);
+        wifi = ((android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE)).createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "px:llm");
+        wifi.setReferenceCounted(false);
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("link", "接收中", NotificationManager.IMPORTANCE_MIN));
         NotificationChannel in = new NotificationChannel("in", "指令", NotificationManager.IMPORTANCE_HIGH);
@@ -218,7 +257,23 @@ public final class Link extends Service {
         if (t != null) t.interrupt();
     }
 
-    private void setOnline(boolean b) { if (online != b) { online = b; changed.run(); } }
+    private void setOnline(boolean b) { if (online != b) { online = b; changed.run(); if (b) again(); } }
+
+    private static final java.util.List<JSONObject> unsent = new ArrayList<>();      // 断网时试了 5 次也没发出去的消息
+    /** 连上了：没发出去的再发。任务表和每天的记录发现在最新的，别的原样发；回答“在不在”的过时了，不发 */
+    private void again() {
+        ArrayList<JSONObject> l;
+        synchronized (unsent) { l = new ArrayList<>(unsent); unsent.clear(); }
+        java.util.LinkedHashSet<String> acks = new java.util.LinkedHashSet<>(), days = new java.util.LinkedHashSet<>();
+        for (JSONObject m : l) switch (m.optString("t")) {
+            case "tasks": acks.add(m.optString("ack")); break;
+            case "log": days.add(m.optString("d")); break;
+            case "on": break;
+            default: send(m);
+        }
+        for (String a : acks) sync(a);
+        for (String d : days) log(d);
+    }
 
     private void run() {
         int wait = 1;
@@ -247,6 +302,20 @@ public final class Link extends Service {
         }
     }
 
+    /** 网页拆好的任务切成几段发来：先一段段存着，收齐了拼起来解压，返回原来那条消息；没齐就返回 null */
+    private JSONObject whole(JSONObject m) throws Exception {
+        String k = "part." + m.optString("x") + ".";
+        int n = m.optInt("n");
+        st.p.edit().putString(k + m.optInt("k"), m.optString("z")).commit();
+        StringBuilder b = new StringBuilder();
+        for (int j = 0; j < n; j++) { String z = st.p.getString(k + j, ""); if (z.isEmpty()) return null; b.append(z); }
+        SharedPreferences.Editor e = st.p.edit();
+        for (int j = 0; j < n; j++) e.remove(k + j);
+        e.apply();
+        java.io.InputStream in = new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(android.util.Base64.decode(b.toString(), android.util.Base64.DEFAULT)));
+        return new JSONObject(Llm.read(in));
+    }
+
     private void message(JSONObject env) {
         JSONObject m;
         try { m = new JSONObject(st.open(env.getString("message"))); } catch (Exception e) { return; }   // 解不开的消息不是配对设备发的
@@ -260,13 +329,14 @@ public final class Link extends Service {
         st.p.edit().putString("seen", String.join(",", seen)).apply();
 
         try {
+            if (m.optString("t").equals("part")) { m = whole(m); if (m == null) return; }
             String id = m.optString("id"), x = m.optString("x");
             long at = m.optLong("at"), now = System.currentTimeMillis();
             if (at > now - 12 * 3600000L && at < now) Log.AT.set(at);
             if (!st.p.getBoolean("paired", false)) { st.p.edit().putBoolean("paired", true).apply(); changed.run(); }
             switch (m.optString("t")) {
                 case "hi":
-                    send(new JSONObject().put("t", "on").put("id", id).put("m", st.p.getString("model", "")).put("v", 5));       // 2：认识 back 和 seat；3：back 也管做完的固定任务；4：记每天做完的步骤；5：有周、月、年
+                    send(new JSONObject().put("t", "on").put("id", id).put("m", st.p.getString("model", "")).put("v", 6));       // 2：认识 back 和 seat；3：back 也管做完的固定任务；4：记每天做完的步骤；5：有周、月、年；6：收得下网页拆好的任务
                     Tasks.late(st);
                     if (m.optInt("rev", -1) != st.p.getInt("rev", 0)) sync();
                     break;
@@ -289,6 +359,13 @@ public final class Link extends Service {
                 case "time": Tasks.time(st, x, m.optString("s"), m.optInt("m", 5)); sync(id); break;
                 case "go": Tasks.go(st, x, m.optString("s")); sync(id); announce(); break;
                 case "del": Tasks.remove(st, x); sync(id); break;
+                case "put":
+                    JSONObject had = Tasks.step(st);
+                    Tasks.put(st, m.getJSONArray("l"), m.has("tuned"));
+                    sync(id);
+                    JSONObject has = Tasks.step(st);
+                    if (has != null && (had == null || !had.optString("s").equals(has.optString("s")))) announce();
+                    break;
                 case "untune": Tasks.untune(st, x); sync(id); break;
                 case "back": Tasks.back(st, x, m.optString("s")); sync(id); announce(); break;
                 case "seat": Tasks.seat(st, x, m.optString("s"), m.optInt("to"), m.optString("d")); if (m.has("v")) Tasks.pause(st, m.optBoolean("v")); sync(id); announce(); break;
@@ -320,6 +397,7 @@ public final class Link extends Service {
     private static String why(Exception e) {
         if (e instanceof java.net.UnknownHostException) return "手表连不上这个 LLM 地址，检查地址和网络。";
         if (e instanceof java.net.SocketTimeoutException) return "LLM 没有回应，再试一次。";
+        if (e instanceof java.io.IOException) return "和 LLM 的连接断了，再试一次。";
         return e.getMessage() == null ? e.toString() : e.getMessage();
     }
 
@@ -369,7 +447,7 @@ public final class Link extends Service {
 
     private void send(JSONObject m) { post(this, out, m); }
 
-    /** 加密后发给中转服务；失败时隔几秒再试，最多 5 次。 */
+    /** 加密后发给中转服务；失败时隔几秒再试，最多 5 次；还不行就留着，连上了再发。 */
     static void post(Context ctx, ExecutorService ex, JSONObject m) {
         Store s = Store.get(ctx);
         ex.execute(() -> {
@@ -387,6 +465,7 @@ public final class Link extends Service {
                 } finally { if (c != null) c.disconnect(); }
                 SystemClock.sleep(2000L * (k + 1));
             }
+            synchronized (unsent) { unsent.add(m); if (unsent.size() > 200) unsent.remove(0); }
         });
     }
 }
