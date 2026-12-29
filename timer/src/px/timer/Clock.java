@@ -13,7 +13,7 @@ final class Clock {
     static java.util.function.LongSupplier now = System::currentTimeMillis;      // 现在几点；测试时换成能快进的
     private final SharedPreferences p;
     private final Log log;
-    Clock(Context c) { p = c.getSharedPreferences("t", 0); log = new Log(c); }
+    Clock(Context c) { p = c.getSharedPreferences("t", 0); log = new Log(c); for (int k = 0; k < 4; k += 3) if (pick(k, 0) == 0 && pick(k, 1) == 0) p.edit().putInt("n" + k + 1, 5).commit(); }
 
     int state(int k) { return p.getInt("s" + k, IDLE); }
     private long at(int k) { return p.getLong("at" + k, 0); }      // 走着：几点到头（正计时：从几点开始）。停着：还剩多少（正计时：走了多少）毫秒
@@ -41,16 +41,20 @@ final class Clock {
     // ---- 选好的长短：倒计时是分、秒，番茄钟是专注几分、休息几分 ----
     private static final int[][] FIRST = {{5, 0}, null, {25, 5}, {10, 0}}, STEP = {{1, 5}, null, {5, 1}, {1, 5}}, LOW = {{0, 0}, null, {5, 1}, {0, 0}}, HIGH = {{180, 55}, null, {90, 30}, {180, 55}};
     int pick(int k, int col) { return p.getInt("n" + k + col, FIRST[k][col]); }
-    /** 往下数第 d 格是多少；没有这一格就返回 -1。秒转着圈选 */
+    /** 往下数第 d 格是多少；没有这一格就返回 -1。秒转着圈选；0 分时没有 0 秒，最短 5 秒 */
     int near(int k, int col, int d) {
         int v = pick(k, col) + d * STEP[k][col];
+        if (k != 2 && col == 1 && pick(k, 0) == 0) return (Math.floorMod(pick(k, 1) / 5 - 1 + d, 11) + 1) * 5;
         if (k != 2 && col == 1) return Math.floorMod(v, 60);
         return v < LOW[k][col] || v > HIGH[k][col] ? -1 : v;
     }
     boolean move(int k, int col, int d) {
         int v = near(k, col, d);
         if (v < 0 || v == pick(k, col)) return false;
-        p.edit().putInt("n" + k + col, v).commit();
+        SharedPreferences.Editor e = p.edit().putInt("n" + k + col, v);
+        if (k != 2 && col == 0 && v == 0 && pick(k, 1) == 0) e.putInt("n" + k + 1, 5).putBoolean("five" + k, true);      // 选到 0 分 0 秒：秒先变成 5；没碰过秒又转回 1 分，秒也回到 0
+        else if (p.getBoolean("five" + k, false)) { if (col == 0) e.putInt("n" + k + 1, 0); e.putBoolean("five" + k, false); }
+        e.commit();
         return true;
     }
 
@@ -82,6 +86,13 @@ final class Clock {
         else if (whole(k) > 0) { set(k, RUN, now + whole(k)); from(k, now); }
     }
 
+    /** 不休息了：只结束这次休息，做完的几个留着，等他点一下开始下一个 */
+    synchronized void skip() {
+        note(2, now.getAsLong(), true);
+        p.edit().putBoolean("rest", false).putInt("round", (round() + 1) % 4).commit();
+        set(2, OVER, 0);
+    }
+
     /** 终止：回到没开始，番茄钟回到第一个 */
     synchronized void clear(int k) {
         if (state(k) == RUN || state(k) == PAUSE) note(k, now.getAsLong(), k != 1);      // 正计时没有走完这回事，终止就是做完
@@ -101,10 +112,17 @@ final class Clock {
         return true;
     }
     void drop(int j) { org.json.JSONArray l = fixed(); l.remove(j); p.edit().putString("fixed", l.toString()).commit(); }
-    /** 开始第 j 个。倒计时正占着就不动它，返回 false */
+    /** 把废止的那个 o 放回第 j 个 */
+    void put(int j, org.json.JSONObject o) {
+        org.json.JSONArray l = fixed(), n = new org.json.JSONArray();
+        for (int i = 0; i <= l.length(); i++) { if (i == Math.min(j, l.length())) n.put(o); if (i < l.length()) n.put(l.opt(i)); }
+        p.edit().putString("fixed", n.toString()).commit();
+    }
+    /** 开始第 j 个。倒计时正走着就不动它，返回 false；合上双目的那个就此终止，记下来 */
     synchronized boolean start(int j, long now) {
         org.json.JSONObject o = fixed().optJSONObject(j);
-        if (o == null || state(0) != IDLE) return false;
+        if (o == null || state(0) == RUN) return false;
+        if (state(0) != IDLE) clear(0);
         p.edit().putString("name", o.optString("t")).putLong("len", o.optLong("ms")).commit();
         set(0, RUN, now + o.optLong("ms"));
         from(0, now);

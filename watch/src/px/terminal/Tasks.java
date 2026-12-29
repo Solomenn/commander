@@ -11,7 +11,7 @@ import java.util.UUID;
  * 任务表，存在手表上，iPhone 和 Mac 显示的是它的副本。
  * 排第一的任务是正在做的；每个任务是 {id, title, who, steps:[{s, x, m}], i}：
  *   s 步骤编号，x 正文，m 大约几分钟，d 做完了，i 正在做第几步（从 0 数）。步骤的先后从不变动，先做后面的一步时只是 i 指过去。
- *   拆小拆出来的小步还带着 p、px：原来那一步的编号和正文。算进度时，同一个 p 的几小步合起来算 1 步。
+ *   以前拆小过的，拆出来的小步还带着 p、px：原来那一步的编号和正文。算进度时，同一个 p 的几小步合起来算 1 步。
  */
 final class Tasks {
 
@@ -393,7 +393,7 @@ final class Tasks {
         return out;
     }
 
-    /** 把 LLM 拆好的任务排到最后。say 是他写的话，答过提问的带着问和答：跟着任务一起存，拆小和微调时发给 LLM */
+    /** 把 LLM 拆好的任务排到最后。say 是他写的话，答过提问的带着问和答：跟着任务一起存，微调时发给 LLM */
     static synchronized void add(Store st, JSONArray raw, String say) throws Exception {
         String words = say.replaceFirst("\n粗细：[粗中细]", "").trim();
         JSONArray a = all(st);
@@ -495,22 +495,6 @@ final class Tasks {
             first(st, id);
             return;
         }
-    }
-
-    /** 用更小的几步换掉编号是 s 的这一步 */
-    static synchronized void replace(Store st, String s, JSONArray raw) throws Exception {
-        JSONArray a = all(st), small = clean(raw, 5), steps = new JSONArray();
-        JSONObject t = a.optJSONObject(0), now = stepOf(t);
-        if (now == null || !now.optString("s").equals(s) || small.length() == 0) return;
-        JSONArray old = t.getJSONArray("steps");
-        for (int k = 0; k < old.length(); k++) {
-            if (k != t.optInt("i")) steps.put(old.get(k));
-            else for (int j = 0; j < small.length(); j++) steps.put(small.getJSONObject(j)
-                .put("p", now.optString("p", now.optString("s"))).put("px", now.optString("px", now.optString("x")))
-                .put("pm", now.optInt("pm", now.optInt("m"))));         // 原来那一步的时间，并回去时用
-        }
-        t.put("steps", steps);
-        save(st, a);
     }
 
     /** 把这个任务挪到第一个 */

@@ -39,7 +39,7 @@ public final class Link extends Service {
     private final java.util.Set<String> dropped = java.util.concurrent.ConcurrentHashMap.newKeySet();   // iPhone 或 Mac 上点了不拆、不等的消息编号
     private final Beep beep = new Beep();
 
-    static volatile String splitting = "", splitId = "", fail = "", tuned = "";   // 正在拆小的那一步的编号，没在拆就是空的；这次拆小的编号；没拆成的原因，任务页显示一次；手表上刚说完、改好了的任务编号，任务页据此给出撤回
+    static volatile String tuned = "";   // 手表上刚说完、改好了的任务编号，任务页据此给出撤回
 
     /** 交给 LLM 拆：拆好了放进任务表；它要问就把提问发给三端 */
     private void think(String id, String x, String to) {
@@ -84,11 +84,6 @@ public final class Link extends Service {
         try { send(new JSONObject().put("t", what).put("id", p == null ? "" : p.id).put("x", x).put("d", p == null ? "" : p.x).put("to", p == null ? "" : p.to)); } catch (Exception ignored) { }
     }
 
-    /** 告诉 iPhone 和 Mac：手表上点了拆小，那边也显示正在拆。s 是空的表示不拆了 */
-    private void waiting(String id, String s) {
-        try { send(new JSONObject().put("t", "wait").put("id", id).put("s", s)); } catch (Exception ignored) { }
-    }
-
     /** 一件正在纺织的事，哪一端发起的都算。x 是原话；say 是交给 LLM 的话，答过提问的带着问和答；ask 是 LLM 的提问；err 是没拆成的原因；to 是要微调的任务编号，空的就是新的事 */
     static final class Plan { String id, x, say, to = "", ask = "", err = ""; }
     static final java.util.List<Plan> plans = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -117,7 +112,7 @@ public final class Link extends Service {
 
     static void start(Context c) { act(c, "wake", ""); }
 
-    /** 让服务做一件事。what：wake 确认连接并检查提醒；sync 任务表变了，告诉 iPhone 和 Mac；split 把现在这一步拆小，arg 是它的编号；unsplit 不拆了 */
+    /** 让服务做一件事。what：wake 确认连接并检查提醒；sync 任务表变了，告诉 iPhone 和 Mac */
     static void act(Context c, String what, String arg) {
         c.startForegroundService(new Intent(c, Link.class).putExtra("what", what).putExtra("arg", arg));
     }
@@ -148,15 +143,9 @@ public final class Link extends Service {
         String what = i == null || i.getStringExtra("what") == null ? "wake" : i.getStringExtra("what");
         if (what.equals("sync")) sync();
         String step = i == null ? "" : i.getStringExtra("arg");
-        if (what.equals("split") && splitting.isEmpty()) {
-            String no = "w" + SystemClock.elapsedRealtime();
-            waiting(no, step);
-            stuck(step, no);
-        }
         if (what.equals("drop")) { dropped.add(step); tell("drop", step, null); }
         Plan mine = what.equals("plan") ? plan(step) : null;
         if (mine != null) { tell("plan", mine.say, mine); think(mine.id, mine.say, mine.to); }
-        if (what.equals("unsplit") && splitting.equals(step)) { dropped.add(splitId); splitting = ""; waiting("", ""); changed.run(); }
         int ring = Tasks.ring(st), late = Tasks.late(st);
         if (late > 0 || ring > 0) { sync(); changed.run(); }
         if (Tasks.nudge(st) || ring == 2) announce();
@@ -217,26 +206,6 @@ public final class Link extends Service {
             try { String x = Llm.sum(st, d); synchronized (Log.class) { Log.save(st, d, Log.day(st, d).put("sum", x)); } log(d); }
             catch (Exception ignored) { }
             summing = false;
-        });
-    }
-
-    /** 把编号是 s 的一步拆小。id 是 iPhone 或 Mac 发来的消息编号 */
-    private void stuck(String s, String id) {
-        splitting = s;
-        splitId = id;
-        changed.run();
-        cpu.acquire(330000);                                   // LLM 想的时候手表不睡
-        llm.execute(() -> {
-            try {
-                JSONObject now = Tasks.step(st);
-                if (now == null || !now.optString("s").equals(s)) { sync(); return; }
-                JSONArray small = Llm.split(st, Tasks.head(st), now.optString("x"));
-                if (dropped.contains(id)) return;
-                Tasks.replace(st, s, small);
-                sync();
-                announce();
-            } catch (Exception e) { if (!dropped.contains(id)) { fail = why(e); state(id, "err", why(e)); } }
-            finally { if (splitId.equals(id)) splitting = ""; changed.run(); }
         });
     }
 
@@ -301,7 +270,7 @@ public final class Link extends Service {
                     Tasks.late(st);
                     if (m.optInt("rev", -1) != st.p.getInt("rev", 0)) sync();
                     break;
-                case "drop": dropped.add(x); if (plan(x) != null) { plans.remove(plan(x)); planTurn++; changed.run(); } if (x.equals(splitId)) { splitting = ""; changed.run(); } break;                   // 不拆了：LLM 还在想的话，想出来的也不要
+                case "drop": dropped.add(x); if (plan(x) != null) { plans.remove(plan(x)); planTurn++; changed.run(); } break;                   // 不拆了：LLM 还在想的话，想出来的也不要
                 case "move":                                           // 网页上拖动排序；最前面换了任务才震动
                     if (Tasks.place(st, x, m.optInt("to"))) { sync(id); announce(); } else sync(id);
                     break;
@@ -316,7 +285,6 @@ public final class Link extends Service {
                     sync(id);                                          // 没有这一步时也回一份任务表，让网页对上
                     if (moved) announce();
                     break;
-                case "stuck": state(id, "got", ""); stuck(m.optString("s"), id); break;
                 case "first": Tasks.first(st, x); sync(id); announce(); break;
                 case "time": Tasks.time(st, x, m.optString("s"), m.optInt("m", 5)); sync(id); break;
                 case "go": Tasks.go(st, x, m.optString("s")); sync(id); announce(); break;

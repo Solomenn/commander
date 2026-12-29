@@ -12,11 +12,11 @@ import android.view.animation.DecelerateInterpolator;
  * 走着时花下面有一根短线，和指令终端一样越走越短，剩不到六分之一变红。
  * 一屏只有三样：上面一行字，中间的时间，下面一朵花。
  * 点一下：开始，暂停后接着走；走着时点了没反应，不怕蹭到。
- * 按住，边上的圆圈跑满一圈（1 秒），和指令终端的完成、拆分一样分两次：第一次是合上双目；再按一次，字变成“终止”，按满就终止。
- * 固定那一页：点一下就开始，按满一圈是废止，加号是新存一个。没开始时上下滑或转表冠选长短。左右滑，或点上面那行字的左边、右边，换一种。
+ * 按住，边上的圆圈跑满一圈（1 秒），分两次：第一次是合上双目；再按一次，字变成“终止”，按满就终止。番茄钟休息时终止，只结束这次休息。
+ * 固定那一页：点一下就开始，按满一圈是废止，那一行变成“撤回”，留 20 秒；加号是新存一个。没开始时上下滑或转表冠选长短。左右滑，或点上面那行字的左边、右边，换一种。
  */
 final class Face extends View {
-    private static final int INK = 0xFFD6FFFF, CYAN = 0xFF7DF0F5, NAME = 0xFF4FA9B6, GLOW = 0xFF12B4DC, DIM = 0xFF3A7683, TRACK = 0xFF12303A, RED = 0xFFFF6A5E, REST = 0xFF5DBBFF;
+    private static final int INK = 0xFFD6FFFF, CYAN = 0xFF7DF0F5, NAME = 0xFF4FA9B6, GLOW = 0xFF12B4DC, DIM = 0xFF3A7683, TRACK = 0xFF12303A, RED = 0xFFFF6A5E, REST = 0xFF5DBBFF, GOLD = 0xFFD2AB5E;
     private static final int ROW = 72;                        // 滚轮一格多高
     private static final String[] WORDS = {"倒计时", "正计时", "番茄钟", "固定", "记录"};
     private static final int FIX = 3, LAST = 4;               // 固定那一页，最后的记录那一页
@@ -109,14 +109,15 @@ final class Face extends View {
         int n = here(), s = k.state(n);
         cancel();
         axis = 3;                                             // 松手时不再算点了一下
-        if (n == FIX) { k.drop(row(y0)); scroll(0); }
+        if (n == FIX) { int j = real(row(y0)); gone = k.fixed().optJSONObject(j); goneAt = j; goneT = SystemClock.uptimeMillis(); k.drop(j); scroll(0); }
         else if (s == Clock.RUN) k.tap(n, Clock.now.getAsLong());
+        else if (n == 2 && s == Clock.PAUSE && k.rest()) k.skip();
         else { boolean back = n == 0 && !k.name().isEmpty(); k.clear(n); if (back) go(FIX, true); }
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         Ring.act(getContext(), "hush");
         invalidate();
     }
-    /** 按住超过 0.3 秒：字开始变，和指令终端里 _CLEAR_ 变成 _UNRAVEL_ 一样 */
+    /** 按住超过 0.3 秒：字从乱码里逐个变成“终止”或“废止” */
     private boolean turning() { return heldAt != 0 && SystemClock.uptimeMillis() - heldAt > 300; }
     private String turn(String t) {
         long at = SystemClock.uptimeMillis() - heldAt - 300;
@@ -130,11 +131,26 @@ final class Face extends View {
     private float sink, fling;                                // 往下滚了多少；松手后每一帧还滚多少
     private static final int LINE = 76, TOP = 172;            // 一行多高，第一行的正中间在多高
 
+    private org.json.JSONObject gone;                         // 刚废止的那个，撤回时放回第 goneAt 个；没有就是 null
+    private int goneAt;
+    private long goneT;
+    /** 画面上的每一行：存好的几个，刚废止的那个的位置上是撤回 */
+    private org.json.JSONArray rows() {
+        org.json.JSONArray l = k.fixed();
+        if (gone == null) return l;
+        org.json.JSONArray n = new org.json.JSONArray();
+        for (int i = 0; i <= l.length(); i++) { if (i == goneAt) n.put(org.json.JSONObject.NULL); if (i < l.length()) n.put(l.opt(i)); }
+        return n;
+    }
+    /** 画面上第 j 行是存好的第几个 */
+    private int real(int j) { return gone != null && j > goneAt ? j - 1 : j; }
+    private boolean undo(int j) { return gone != null && j == goneAt; }
+
     /** 高 y 的地方是第几行，最后多出来的一行是加号；标题那里是 -1 */
     private int row(float y) { return (int) Math.floor((y + sink - (TOP - LINE / 2) * u()) / (LINE * u())); }
     private void scroll(float d) {
         if (here() == LAST) { deep = Math.max(0, Math.min(Math.max(0, tall - 330 * u()), deep + d)); invalidate(); return; }
-        sink = Math.max(0, Math.min(Math.max(0, (TOP + k.fixed().length() * LINE - 330) * u()), sink + d));
+        sink = Math.max(0, Math.min(Math.max(0, (TOP + rows().length() * LINE - 330) * u()), sink + d));
         invalidate();
     }
     /** 按下返回键：正在新存就不存了 */
@@ -143,15 +159,17 @@ final class Face extends View {
     private void list(Canvas c) {
         int w = getWidth(), u = u();
         float m = w / 2f;
+        if (gone != null && speed == null && SystemClock.uptimeMillis() - goneT > 20000) gone = null;      // 手指按着时不撤走，免得点到别的
         if (here() == FIX) scroll(0);
-        org.json.JSONArray l = k.fixed();
+        org.json.JSONArray l = rows();
         float y = 92 * u - sink;
         mid(c, WORDS[FIX], m, y, 36, NAME, false);
-        arrow(c, m - 92 * u, y, -1);
-        arrow(c, m + 92 * u, y, 1);
+        arrow(c, m - 92 * u, y, -1, runs(FIX, -1));
+        arrow(c, m + 92 * u, y, 1, false);
         y = TOP * u - sink;
         for (int j = 0; j < l.length(); j++, y += LINE * u) {
             if (y < -40 * u || y > w + 40 * u) continue;
+            if (undo(j)) { p.setTypeface(pixel); p.setTextSize(36 * u); mid(c, "撤回", m - 150 * u + p.measureText("撤回") / 2, y, 36, GOLD, false); continue; }
             boolean end = here() == FIX && turning() && row(y0) == j;
             long q = l.optJSONObject(j).optLong("ms") / 1000;
             String t = q % 60 == 0 ? q / 60 + "分" : q / 60 + ":" + two(q % 60);
@@ -270,7 +288,7 @@ final class Face extends View {
             from = page;
             x0 = x; y0 = yLast = y;
             speed = VelocityTracker.obtain();
-            if (axis == 0 && (k.state(here()) != Clock.IDLE || here() == FIX && naming == null && row(y) >= 0 && row(y) < k.fixed().length())) { heldAt = SystemClock.uptimeMillis(); postDelayed(full, HOLD); invalidate(); }
+            if (axis == 0 && (k.state(here()) != Clock.IDLE || here() == FIX && naming == null && row(y) >= 0 && row(y) < rows().length() && !undo(row(y)))) { heldAt = SystemClock.uptimeMillis(); postDelayed(full, HOLD); invalidate(); }
         }
         if (speed == null) return true;
         speed.addMovement(e);
@@ -321,13 +339,15 @@ final class Face extends View {
             return;
         }
         if (n == FIX && y + sink > 132 * u) {
-            int j = row(y), all = k.fixed().length();
+            int j = row(y), all = rows().length();
+            if (undo(j)) { k.put(goneAt, gone); gone = null; performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); invalidate(); return; }
             if (j == all) ((Main) getContext()).name(t -> { naming = t; col[FIX] = 0; invalidate(); });
-            else if (j >= 0 && j < all) { if (k.start(j, Clock.now.getAsLong())) { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); Ring.act(getContext(), "check"); } go(0, true); }      // 倒计时正占着：翻过去看它
+            else if (j >= 0 && j < all) { if (k.start(real(j), Clock.now.getAsLong())) { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); Ring.act(getContext(), "hush"); } go(0, true); }      // 倒计时正走着：翻过去看它
             return;
         }
-        if (y < 120 * u && k.state(n) == Clock.IDLE) {        // 最上面：左边的箭头、右边的箭头
-            int to = x < getWidth() / 2f ? n - 1 : n + 1;
+        int way = x < getWidth() / 2f ? -1 : 1;
+        if (y < 120 * u && (k.state(n) == Clock.IDLE || runs(n, way))) {        // 最上面：左边的箭头、右边的箭头
+            int to = n + way;
             if (to >= 0 && to <= LAST) go(to, true);
             return;
         }
@@ -421,7 +441,13 @@ final class Face extends View {
         int top = end ? INK : s == Clock.PAUSE ? DIM : s == Clock.IDLE ? NAME : hue;
         if (s == Clock.IDLE && n == here()) top = top & 0xFFFFFF | (int) (255 * (1 - slide)) << 24;      // 转滚轮时让开
         mid(c, say, m, 92 * u, 36, top, end || s == Clock.RUN || s == Clock.OVER);
-        if (s == Clock.IDLE && slide == 0 && n != FIX) { if (n > 0) arrow(c, m - 92 * u, 92 * u, -1); if (n < LAST) arrow(c, m + 92 * u, 92 * u, 1); }
+        if (slide == 0 && n != FIX) for (int way = -1; way <= 1; way += 2) {      // 走着、合上双目时，只画亮的
+            boolean lit = runs(n, way);
+            if (n + way < 0 || s != Clock.IDLE && !lit) continue;
+            p.setTypeface(pixel);
+            p.setTextSize(36 * u);
+            arrow(c, m + way * Math.max(92 * u, p.measureText(say) / 2 + 20 * u), 92 * u, way, lit);
+        }
         if (n == 2 && s != Clock.IDLE) for (int j = 0; j < 4; j++) {      // 四个一轮：做完的实心，正在做的最亮，没做的空心
             float a = m + (j * 18 - 33) * u, b = 122 * u;
             boolean on = j == k.round();
@@ -449,11 +475,14 @@ final class Face extends View {
     private static final int MID = 224;                       // 时间的正中间在多高
     private float slide;                                      // 滚轮动得多厉害：动的时候上下的数才露出来
 
-    /** 换一种的小箭头 */
-    private void arrow(Canvas c, float x, float y, int way) {
+    /** 第 n 页的左边（way 是 -1）或右边（1）有没有正在走的 */
+    private boolean runs(int n, int way) { for (int j = n + way; j >= 0 && j < 3; j += way) if (k.state(j) == Clock.RUN) return true; return false; }
+
+    /** 换一种的小箭头。那边有正在走的就是亮的 */
+    private void arrow(Canvas c, float x, float y, int way, boolean lit) {
         int q = 3 * u();
         p.setStyle(Paint.Style.FILL);
-        p.setColor(DIM);
+        p.setColor(lit ? INK : DIM);
         for (int j = -3; j <= 3; j++) { float a = Math.round(x) + way * (3 - Math.abs(j)) * q; c.drawRect(a, y + j * q, a + q, y + (j + 1) * q, p); }
     }
     private final int[] kinds = new int[4];

@@ -64,7 +64,7 @@ header{display:flex;align-items:center;min-height:44px;margin:0 6px 0 0}
 #stepActs.keep[hidden]{display:flex!important;opacity:.3;pointer-events:none}
 #stepActs button{flex:1;min-height:56px;font-size:24px;line-height:1;color:#A9BBD0;background:#151C26;box-shadow:0 -2px 0 #364354,0 2px 0 #364354,-2px 0 0 #364354,2px 0 0 #364354}
 #stepActs #bDone,#stepActs #bGo{flex:1.6;color:#F2F7FC;background:#234A75;box-shadow:0 -2px 0 #6FA3D8,0 2px 0 #6FA3D8,-2px 0 0 #6FA3D8,2px 0 0 #6FA3D8}
-#bDone{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}#stepActs #bDone.cut,#stepActs #bDone.cut:active{color:#F2F7FC;background:linear-gradient(#6FA3D8,#6FA3D8) 0 0/0 100% no-repeat #234A75;transition:none;animation:unravel .7s linear forwards}@keyframes unravel{to{background-size:100% 100%}}#stepActs button:hover{background:#263140}#stepActs #bDone:hover,#stepActs #bGo:hover{background:#30639B}#stepActs button:active,#stepActs #bDone:active{background:#DCE5EE;color:#0B1118}
+#bDone{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}#stepActs button:hover{background:#263140}#stepActs #bDone:hover,#stepActs #bGo:hover{background:#30639B}#stepActs button:active,#stepActs #bDone:active{background:#DCE5EE;color:#0B1118}
 
 /* ---- 写事情的地方：没有框，只有一条线 ---- */
 #mid{position:relative;height:32px;margin:4px 0;display:flex;align-items:center}#say{color:var(--mute);overflow-wrap:anywhere;flex:1}#say.err{color:var(--red)}
@@ -167,7 +167,7 @@ input{display:block;width:100%;min-height:42px;padding:4px 0;font:inherit;font-s
   <button class="ic" id="gear" aria-label="设置" title="设置"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><rect x="13" y="4" width="6" height="6"/><rect x="5" y="14" width="6" height="6"/></svg></button>
 </header>
 <section id="term"><canvas id="fx" aria-hidden="true"></canvas><div id="view" aria-live="polite"></div><div id="fate" hidden><span id="grace"></span><span id="clock"><button id="less" aria-label="减少时间" hidden>−</button><button id="time" aria-label="这一步的时间，点一下可以改"></button><button id="more" aria-label="增加时间" hidden>+</button></span><span id="name"></span></div><i id="fuse" hidden></i></section>
-<div class="acts" id="stepActs" hidden><button id="bDone">_CLEAR_</button><button id="bStop" title="取消" hidden>_CANCEL_</button><button id="bGo" hidden>睁开双目</button></div>
+<div class="acts" id="stepActs" hidden><button id="bDone">_CLEAR_</button><button id="bGo" hidden>睁开双目</button></div>
 </div>
 <div id="mid"><p id="say" role="status"></p><button id="undo" hidden>撤回</button></div>
 <div id="box">
@@ -201,12 +201,11 @@ const FLOWER=document.querySelector('#nokey path').getAttribute('d');
 let secret=location.hash.slice(1), topic, key, es, helloT, waitT, cfgId='', online=false;
 let tasks=[], paused=false; // 屏上看到的任务表
 let hiAt=0, hiId='', since0=0; // 最近一次问手表在不在的消息编号；这次开始收消息的时刻
-let mine=''; // 这个网页自己最近一次拆小的消息编号
 let base={tasks:[],rev:-1,paused:false}, pend=[], sets=null, rest=[]; // rest 是做完的固定任务
 // base 手表上任务表的原样；pend 已经发出、手表还没回应的操作。屏上看到的 = base 加上 pend，所以点了马上生效，手表没连上也能接着做
 let plans=[]; // 交给 LLM 拆的话：{id, x 原话, at 发出时间, got 手表收到的时间, ask 它问的问题, err 没拆成的原因}
-let parts={}, wait='', shown='', openId='';
-// wait 正在等手表回应的那件事的消息编号（等的时候屏上是乱码）；shown 屏上已经破译过的步骤编号
+let parts={}, shown='', openId='';
+// shown 屏上已经破译过的步骤编号
 
 const sha=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s)));
 const b64=u=>btoa(String.fromCharCode(...u)), ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -278,7 +277,7 @@ function settle(n,text,ms,on){const me=run;on||=()=>me==run;if(still){n.data=tex
 /** 反过来：一句话逐字变回乱码，ms 毫秒变完 */
 function unsettle(n,ms){if(still||!n)return;const me=run,ch=[...n.data],go=ch.map(()=>Math.random()*ms*.8),t0=performance.now();
   const f=()=>{if(me!=run||!n.isConnected)return;const t=performance.now()-t0;n.data=ch.map((c,k)=>t<go[k]||c==' '?c:junk()).join('');if(t<ms)setTimeout(f,45)};f()}
-const grp=x=>x.p||x.s; // 拆小拆出来的几小步，和原来那一步合起来算 1 步
+const grp=x=>x.p||x.s; // 以前拆小过的几小步，和原来那一步合起来算 1 步
 function prog(t){const g=new Map();t.steps.forEach((x,k)=>{const v=k==t.i?' n':x.d?' d':'',w=g.get(grp(x))??v;g.set(grp(x),v==' n'||w==' n'?' n':v&&w)});const st=[...g.values()];return {n:st.length,done:st.filter(c=>c==' d').length,at:Math.max(0,st.indexOf(' n'))+1,st}} // at：现在这步是第几步
 function bar(t){const g=prog(t);return g.n>12?[el('span','',`${g.at}/${g.n}`)]:g.st.map(c=>el('div','b'+c))}
 let booted=false;
@@ -290,7 +289,7 @@ const loom=(()=>{const c=$('loom'),x=c.getContext('2d'),GAP=18;let w=0,h=0,e=0,l
     for(let k=0;k<=n;k++){x.globalAlpha=k%4?.5:.95;for(let y=0;y<h;y+=STEP)x.fillRect(Math.round(k*GAP+off(k,y,t)),y,1,STEP)}
     x.globalAlpha=1;for(const b of beads){x.fillStyle='#0E6E86';x.fillRect(Math.round(b.k*GAP+off(b.k,b.y,t))-1,b.y-70,2,70);x.fillStyle='#D6FFFF';x.fillRect(Math.round(b.k*GAP+off(b.k,b.y,t))-1,b.y-10,3,14)}
     if(busy()){const T=1100,p=(t%T)/T,dir=(t/T|0)%2,X=(dir?1-p:p)*(w+160)-80,Y=h-(w<980?22:26);x.fillStyle='#5A6777';for(let k=0;k<4;k++)x.fillRect(0,Y+9+k*5,w,1);x.fillRect(dir?X:0,Y,dir?w-X:X,1);x.fillStyle=w<980?'#9A7A3C':'#DCE5EE';x.fillRect(X-22,Y-3,44,7);x.fillRect(X-28,Y-1,56,3)}}
-  const busy=()=>!!wait||plans.some(p=>!p.ask&&!p.err&&(p.got||online));
+  const busy=()=>plans.some(p=>!p.ask&&!p.err&&(p.got||online));
   function tick(t){raf=requestAnimationFrame(tick);if(still){if(last!=-1){last=-1;e=0;beads=[];paint(0)}return}if(last==-1)last=t;const on=e>.03||beads.length||busy();if(t-last<(on?32:110))return;const d=Math.min(100,t-last);last=t;if(busy())e=Math.max(e,.22);
     e*=Math.pow(.1,d/900);for(const b of beads)b.y+=b.v*d;beads=beads.filter(b=>b.y<h+80);paint(t)}
   return {start(){size();addEventListener('resize',size);raf=requestAnimationFrame(tick);
@@ -312,9 +311,9 @@ function term(){$('stepActs').classList.toggle('keep',!!(tasks.length||fin||Date
   if(Date.now()<clearing)return;
   $('term').classList.toggle('solo',!!fin);
   const L=seen&&[...tasks,...rest].find(t=>t.id==seen.id),X=L?.steps.find(x=>x.s==seen.s);
-  if(seen&&(!X||fin||wait||(cur()?.s||'')!=seen.at))seen=null; // 正在做的换了：不看了
+  if(seen&&(!X||fin||(cur()?.s||'')!=seen.at))seen=null; // 正在做的换了：不看了
   if(seen){$('stepActs').hidden=true;if(shown=='look'+X.s)return;shown='look'+X.s;run++;snd.weave(0);const p=el('p');p.id='txt';$('view').replaceChildren(p);hit();decode(p,`致... ${X.x}`);return}
-  const c=cur(),busy=wait||!c&&!fin&&!paused&&plans.some(p=>p.got&&!p.ask&&!p.err);$('stepActs').hidden=!!fin||!(wait||!busy&&(c||paused&&tasks[0]));$('bDone').hidden=!!wait||!(c||fin);$('bGo').hidden=!!(wait||c||fin);$('bStop').hidden=!wait;
+  const c=cur(),busy=!c&&!fin&&!paused&&plans.some(p=>p.got&&!p.ask&&!p.err);$('stepActs').hidden=!!fin||busy||!(c||paused&&tasks[0]);$('bDone').hidden=!(c||fin);$('bGo').hidden=!!(c||fin);
   if(fin){if(shown!=fin){shown=fin;run++;const p=el('p'),v=el('div');p.id='txt';p.style.marginBottom=0;v.style.cssText='display:contents';v.innerHTML=`<svg class="seal" viewBox="0 0 27 24" aria-hidden="true"><path d="${FLOWER}"/></svg>`;$('view').replaceChildren(p,v);loom.stir(1);decode(p,fin)}return}
   if(busy){if(shown!='wait'){shown='wait';run++;fx.burst($('txt'));$('view').replaceChildren();fx.set('busy');snd.weave(1)}return}
   snd.weave(0);
@@ -358,7 +357,7 @@ const unclear=()=>{if(Date.now()<clearing){clearing=0;shown='';run++}};
 /** 完成或取消完成任务 id 里的 s 这一步，任务的顺序不动。做完的固定任务取消一步，就回到要做的里面，只剩这一步没做 */
 function toggle(id,s){const k=tasks.findIndex(t=>t.id==id),t=tasks[k]||rest.find(t=>t.id==id),x=t?.steps.find(x=>x.s==s);if(!x||k<0&&t.c>=0)return;seen=null;
   if(k<0||x.d){fin='';unclear();undo();op({t:'back',x:id,s});return}
-  if(!wait&&cur()?.s==s){held=0;return $('bDone').onclick()}
+  if(cur()?.s==s)return $('bDone').onclick();
   unclear();const off=paused?[{t:'pause',v:true}]:[],left=t.steps.filter(y=>!y.d&&y!=x);
   if(!left.length){op({t:'go',x:id,s},{t:'done',s},...off);undo({t:'undo',x:id,gone:{task:t,at:k,done:true}},{t:'move',x:id,to:k},...off);return}
   const n=x!=t.steps[t.i]?t.steps[t.i]:left.find(y=>grp(y)==grp(x))||left.find(y=>t.steps.indexOf(y)>t.i)||left[0];undo();op({t:'seat',x:id,s:n.s,to:k,d:s})}
@@ -443,7 +442,7 @@ const tell=(x,bad)=>{$('say').textContent=x;$('say').className=bad?'err':''};
 const fill=x=>{const i=$('in');i.value=x;i.style.height='';if(x)i.style.height=Math.max(48,Math.min(300,i.scrollHeight))+'px'}; // 输入框随内容长高
 /** 发一条消息；9 秒内手表没有任何回应就算没连上；quiet：手表不在也照样生效的操作，只熄掉手表图标，不报错。发不出去时报错 */
 async function act(o,quiet){tell('');const m={id:newId(),...o};try{await send(m)}catch(e){throw e instanceof TypeError?Error('连不上中转站'):e}
-  clearTimeout(helloT);helloT=setTimeout(()=>{setOn(false);if(wait){wait='';draw()}if(!quiet)tell('手表没连上',1)},9000);return m.id}
+  clearTimeout(helloT);helloT=setTimeout(()=>{setOn(false);if(!quiet)tell('手表没连上',1)},9000);return m.id}
 /** 旧版手表不认识 back 和 seat：换成它认识的几个操作，结果一样。新版手表打招呼时会说 v:2 */
 function known(o){const V=mem.get('v',0),z=o.t=='back'&&rest.some(t=>t.id==o.x);if(z&&V<3)return [{t:'go',x:o.x,s:o.s},{t:'move',x:o.x,to:tasks.length},...(paused?[{t:'pause',v:true}]:[])];if(V>=2||o.t!='back'&&o.t!='seat')return o;const x=o.x,to=o.t=='back'?tasks.findIndex(t=>t.id==x):o.to,go=s=>({t:'go',x,s});
   return [...(o.t=='back'?[go(o.s)]:[...(o.d?[go(o.d),{t:'done',s:o.d}]:[]),go(o.s)]),...(to>0?[{t:'move',x,to}]:[]),...((o.v??paused)?[{t:'pause',v:true}]:[])]}
@@ -549,7 +548,7 @@ const petals=(()=>{const c=$('petals'),x=c.getContext('2d'),R=Math.random,S=48;l
     x.fillStyle='#94783F';x.fillRect(w-4,hy-2,12,2)}
   new ResizeObserver(paint).observe(v);new ResizeObserver(paint).observe($('stepActs'))})();
 let undoT;
-/** 做完一步、换一步、拆小、废止以后，20 秒内可以撤回；屏上还是 _CLEAR_ 时点，马上换回那一步。o 是撤回时要做的操作，可以有几个 */
+/** 做完一步、换一步、废止以后，20 秒内可以撤回；屏上还是 _CLEAR_ 时点，马上换回那一步。o 是撤回时要做的操作，可以有几个 */
 let tuned=''; // 刚微调好、刚改了固定时间、刚换了一步、刚撤销一步的任务：它的撤回放在这个任务下面，别的撤回在终端下面
 function undo(...o){const b=$('undo');clearTimeout(undoT);tuned=['untune','clock','seat'].includes(o[0]?.t)?o[0].x:'';b.hidden=!o[0]||!!tuned;b.textContent=o[0]?.t=='go'||o[0]?.gone?.done?'取消完成':'撤回';if(!o[0])return;b.onclick=()=>{undo();fin='';unclear();op(...o)};undoT=setTimeout(()=>{const t=tuned;undo();if(t)draw()},20000)}
 /** 屏上看到的 = 手表最后一次发来的，加上之后各端做的操作。倒计时和加护也在这里算，规则和手表一样，所以手表没开时照样走 */
@@ -563,17 +562,8 @@ let drawn='';
 function drawFine(){drawn=fine();$('fine').replaceChildren(...FINE.map((x,k)=>{const b=el('button','w'+k);b.type='button';b.role='radio';b.ariaLabel=b.title=x;b.ariaChecked=x==fine();b.append(el('i'));b.onclick=()=>{mem.set('fine',x);if(sets&&'fine' in sets&&x!=fine())op({t:'set',k:'fine',v:k});drawFine();tell(x);setTimeout(()=>{if($('say').textContent==x)tell('')},1500);$('fine').children[k].focus()};return b}))}
 drawFine();
 $('bPlan').onclick=plan;
-/** 按住 _CLEAR_ 满 1 秒：把这一步拆小。超过 0.3 秒字就变成 _UNRAVEL_，没按满松手什么都不做 */
-let held=0,holds=[];
-{const b=$('bDone'),end=()=>{holds.forEach(clearTimeout);holds=[];if(b.classList.contains('cut')){b.classList.remove('cut');b.textContent='_CLEAR_'}};
-  b.onpointerdown=e=>{held=0;if(e.button||!cur()||wait)return;end();holds=[setTimeout(()=>{held=1;b.classList.add('cut');b.textContent='_UNRAVEL_';b.busy=0;stirText(b)},300),setTimeout(()=>{end();smaller()},1000)]};
-  b.onpointerup=b.onpointerleave=b.onpointercancel=end;b.oncontextmenu=e=>e.preventDefault()}
-$('bDone').onclick=()=>{if(held){held=0;return}const c=cur(),t=tasks[0];if(!c||wait)return;const last=lastOne(t);clear(last&&t,tasks,c.s);op({t:'done',s:c.s});undo(last?{t:'undo',x:t.id,gone:{task:t,at:0,done:true}}:{t:'go',x:t.id,s:c.s})};
+$('bDone').onclick=e=>{if(e&&Date.now()<clearing){unclear();draw();return}const c=cur(),t=tasks[0];if(!c)return;const last=lastOne(t);clear(last&&t,tasks,c.s);op({t:'done',s:c.s});undo(last?{t:'undo',x:t.id,gone:{task:t,at:0,done:true}}:{t:'go',x:t.id,s:c.s})};
 const lastOne=t=>t.steps.every((x,k)=>x.d||k==t.i); // 做完这一步，整件事就做完了
-$('bStop').onclick=()=>{const x=wait;wait='';draw();act({t:'drop',x}).catch(()=>{})};
-/** 这一步做不动，让 LLM 换成几个更小的步骤。按住 _CLEAR_ 满 1 秒时用 */
-function smaller(){const c=cur();if(!c||wait)return;undo();const id=wait=mine=newId();draw();
-  act({t:'stuck',id,s:c.s}).catch(e=>{wait='';draw();tell(e.message,1)});setTimeout(()=>{if(wait==id){wait='';draw();tell('LLM 没有回应',1)}},320000)};
 $('pause').onclick=()=>op({t:'pause',v:!paused});$('bGo').onclick=()=>op({t:'pause',v:false});
 $('in').oninput=()=>{const i=$('in'),a=i.selectionStart,y=scrollY;fill(i.value);i.setSelectionRange(a,a);scrollTo(0,y)};
 $('in').onkeydown=e=>{if(e.key=='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();plan()}};
@@ -649,15 +639,13 @@ let peerCfg='';
 /** 另一个网页做的、不改任务表的事：这里跟着显示 */
 function peer(m){const old=Date.now()-m.time;
   if(m.t=='plan'&&m.d&&old<432e5&&!plans.some(p=>p.id==m.id)){plans.push({id:m.id,x:m.d,say:m.x,to:m.to||'',at:m.time});draw()} // 正在纺织；LLM 的提问在哪一端都能答
-  else if(m.t=='drop'){const n=plans.length;plans=plans.filter(p=>p.id!=m.x);if(wait==m.x)wait='';else if(n==plans.length)return;draw()}
-  else if(m.t=='stuck'&&old<32e4&&!wait&&m.id!=mine&&cur()?.s==m.s){const id=wait=m.id;draw();clearTimeout(helloT);helloT=setTimeout(()=>{setOn(false);if(wait==id){wait='';draw()}},9000);setTimeout(()=>{if(wait==id){wait='';draw()}},32e4-old)} // 正在拆小
+  else if(m.t=='drop'){const n=plans.length;plans=plans.filter(p=>p.id!=m.x);if(n==plans.length)return;draw()}
   else if(m.t=='cfg')peerCfg=m.id}
 const acked=new Set(); // 手表已经照做的操作
 /** 任务表变了（手表发来新的，或另一个网页做了操作）：重算，做完的那一步先显示 _CLEAR_ 再换 */
 function turn(change){const l=tasks,o=l[0],c=cur();change(l,o,c);view();
-  if(tasks.some(t=>t.steps.some(x=>x.s==doneS&&!x.d))){doneS='';fin='';frozen=null;unclear()} // 刚完成的那一步又不算完成了（例如手表上改成拆小）：马上换回来
+  if(tasks.some(t=>t.steps.some(x=>x.s==doneS&&!x.d))){doneS='';fin='';frozen=null;unclear()} // 刚完成的那一步又不算完成了（例如手表上取消了）：马上换回来
   const n=o&&tasks.find(t=>t.id==o.id),k=c&&cur();
-  if(!k||k.s!=c?.s){if(wait&&k?.p&&k.p==c?.s)undo({t:'join',x:tasks[0].id,s:k.p});wait=''} // 拆好了，可以撤回成原来的一步
   if(c&&c.s!=k?.s&&(n?prev(n,c):lastOne(o)))clear(!n&&o,l,c.s);draw()}
 async function handle(m){
   if(m.f=='c'&&Object.hasOwn(OPS,m.t)&&!acked.has(m.id)&&!pend.some(o=>o.id==m.id)&&Date.now()-m.time<432e5)turn(()=>{pend.push({...m,at:m.at||m.time});pend.sort((a,b)=>a.at-b.at)}); // 另一个网页做的操作：不等手表，这里马上照做
@@ -676,13 +664,11 @@ async function handle(m){
       if(p.a.filter(Boolean).length==m.n){const got=m.z?await unzip(p.a.join('')):p.a.flat(),t=got.a||got;turn((l,o,c)=>{const was=base.fate||noFate();
         base={tasks:fresh(t),rest:got.rest||m.rest||[],rev:m.rev,paused:m.pause,set:m.set,fate:m.fate||was};if(!m.z)pend=[]; // 很旧的手表版本，不会说做了哪一条
         if(!m.fate){const n=o&&t.find(t=>t.id==o.id);if(!m.mine&&c&&(n?prev(n,c):!pend.length&&lastOne(o)))grace(base,1);fateTrack(base,m.time||Date.now())}})}return} // 手表是旧版、不发倒计时和加护：这里自己算
-    if(m.t=='wait'){if(!m.s?wait:!wait&&cur()?.s==m.s&&Date.now()-m.time<32e4){const id=wait=m.s?m.id:'';draw();if(id)setTimeout(()=>{if(wait==id){wait='';draw()}},32e4)}return} // 手表上点了拆小，或不拆了
     if(m.t!='st')return;
     if(m.id==peerCfg&&m.s=='ok')mem.set('llm',m.x);
     if(m.id==cfgId){clearTimeout(cfgT);$('note').className=m.s=='err'?'err':'';$('note').textContent=m.s=='err'?plain(m.x):'已接通 '+m.x;if(m.s=='ok'){mem.set('llm',m.x);if(after){const f=after;after=null;$('dlg').close();f()}}return}
     const p=plans.find(p=>p.id==m.id);
-    if(p){if(m.s=='got')p.got=Date.now();else if(m.s=='ask')p.ask=m.x;else if(m.s=='err')p.err=plain(m.x);else{plans=plans.filter(q=>q!=p);if(p.to&&p.mine)undo({t:'untune',x:p.to})}draw();return}
-    if(m.s=='err'){if(m.id==wait){wait='';tell(plain(m.x),1);draw()}}}
+    if(p){if(m.s=='got')p.got=Date.now();else if(m.s=='ask')p.ask=m.x;else if(m.s=='err')p.err=plain(m.x);else{plans=plans.filter(q=>q!=p);if(p.to&&p.mine)undo({t:'untune',x:p.to})}draw();return}}
 
 let after=null,cfgT; // 接口通了以后接着做的事
 function openCfg(need){after=null;$('sets').hidden=need===true;const c=mem.get('cfg',{base:'https://api.deepseek.com',model:'deepseek-flash'});$('base').value=c.base;$('model').value=c.model;$('key').value='';
@@ -702,7 +688,7 @@ $('dlg').querySelector('form').onsubmit=async e=>{e.preventDefault();const base=
 $('gear').onclick=openCfg;
 // 看提示词：手表和试用页发给 LLM 的就是这三份文件
 $('eye').onclick=async()=>{const w=$('words');w.textContent='';$('seen').showModal();w.focus();
-  try{for(const [n,t] of [['rule','每次都带'],['plan','纺织'],['split','拆小'],['tune','微调'],['day','每日总结']]){const r=await fetch(`watch/assets/${n}.txt`,{cache:'no-cache'});if(!r.ok)throw 0;const x=(await r.text()).trim();w.append(el('h2','',t),x+'\n\n')}}catch{w.textContent='读不到提示词'}};
+  try{for(const [n,t] of [['rule','每次都带'],['plan','纺织'],['tune','微调'],['day','每日总结']]){const r=await fetch(`watch/assets/${n}.txt`,{cache:'no-cache'});if(!r.ok)throw 0;const x=(await r.text()).trim();w.append(el('h2','',t),x+'\n\n')}}catch{w.textContent='读不到提示词'}};
 $('seenShut').onclick=()=>$('seen').close();
 for(const d of document.querySelectorAll('dialog')){let out=false;const far=e=>{const r=d.getBoundingClientRect();return e.target==d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};d.onpointerdown=e=>{out=far(e)};d.onclick=e=>{if(out&&far(e))d.close()}} // 点窗口外面就关；从里面拖选文字到外面松手不算
 $('copy').onclick=async()=>{const u=location.href.split('#')[0]+'#'+secret;try{await navigator.clipboard.writeText(u);tell('已复制')}catch{prompt('复制这个配对链接',u)}setTimeout(()=>tell(''),4000)};

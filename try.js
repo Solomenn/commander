@@ -36,7 +36,7 @@ function clean(raw,max){const r=[];
 
 
 // ---- LLM ----
-/** 拆任务和拆小时让 DeepSeek 能联网；它说这个模型不能联网（400），就不联网再问一次 */
+/** 纺织时让 DeepSeek 能联网；它说这个模型不能联网（400），就不联网再问一次 */
 async function call(system,user,effort){const web=effort&&W.base?.includes('deepseek.com');try{return await ask(system,user,effort,web)}catch(e){if(web&&e.message.startsWith('LLM 返回 400'))return ask(system,user,effort);throw e}}
 async function ask(system,user,effort,web){let url=W.base.replace(/\/+$/,'');if(!W.base||!W.model)throw Error('还没填 LLM 接口');if(!url.endsWith('/chat/completions'))url+='/chat/completions';
   const body={model:W.model,messages:[{role:'system',content:system},{role:'user',content:user}]};
@@ -66,12 +66,10 @@ function change(t,was,o){if(!t)throw Error('这个任务已经不在了');const 
   W.tuned={task:before,at:W.tasks.indexOf(t)};
   if(o.time!=null){const c=minutes(o);if(c>=0||t.c>=0)OPS.clock(W,{x:t.id,c})}
   if('keep' in o&&!!o.keep!=!!t.e)OPS.pin(W,{x:t.id,v:!!o.keep})}
-async function split(t){const s=t.steps,i=t.i,l=s.map((o,k)=>`${k+1}. ${o.x}${o.d?'（已做完）':''}\n`).slice(Math.max(0,i-3),i+4).join('');
-  return (await json('split',`任务：${t.title}，共 ${s.length} 步${words(t)}\n前后几步：\n${l}`+(s[i].px?`这一步是从“${s[i].px}”里拆出来的，还是太难。\n`:'')+`他做不动的是这一步：${s[i].x}`,'steps',false,'low')).steps}
 
 // ---- 收网页发来的消息 ----
 const st=(id,s,x='')=>out({t:'st',id,s,x});
-const off=new Set(); // 点了不拆、不等的消息编号
+const off=new Set(); // 点了不拆的消息编号
 const on={
   drop(m){off.add(m.x)},
   hi(m){if(ring(W,Date.now())|fateLate(W,Date.now()))W.rev++;out({t:'on',id:m.id,m:W.model,v:5});sumDay();if(m.rev!=W.rev){W.rev--;sync('')}},
@@ -85,9 +83,6 @@ const on={
       if(k>=0)W.tasks[k]=n;else if(z>=0&&n.c>=0)R[z]=n;else{if(z>=0)R.splice(z,1);W.tasks.push(n)}
       if(at>=0)OPS.clock(W,{x:id,c:at})}
     st(m.id,'ok');sync('')}catch(e){st(m.id,'err',e.message)}},
-  async stuck(m){st(m.id,'got');const t=W.tasks[0],now=t&&t.steps[t.i];if(!now||now.s!=m.s)return sync('');
-    try{const small=clean(await split(t),5);if(off.has(m.id))return;const k=t.steps.indexOf(now);if(W.tasks[0]!=t||k!=t.i||!small.length)return sync('');
-      t.steps.splice(k,1,...small.map(x=>({...x,p:now.p||now.s,px:now.px||now.x,pm:now.pm||now.m})));sync('')}catch(e){st(m.id,'err',e.message)}},
   async cfg(m){W.base=m.base;W.model=m.model;if(m.key)W.key=m.key;keep();try{await call('只回一个字。','好','');st(m.id,'ok',W.model)}catch(e){st(m.id,'err',e.message)}}};
 for(const k of ['done','first','go','del','pause','undo','join','move','set','time','pin','nap','clock','untune','back','seat'])on[k]=m=>{const was=stepsOf(),g=W.gone,now=Date.now();track(now);
   OPS[k](W,m);const is=stepsOf(); // 哪几步刚划线、哪几步刚去掉

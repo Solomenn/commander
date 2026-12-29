@@ -21,7 +21,7 @@ import java.util.ArrayList;
  */
 final class Todo extends Page {
     private static final int UNDO = 20000;
-    private static final char TASK = 't', STEP = 's', GROUP = 'g', PIN = 'k', TUNE = 'i', KILL = 'x', BACK = 'u', FAIL = 'f', NEW = 'n', PLAN = 'p';
+    private static final char TASK = 't', STEP = 's', GROUP = 'g', PIN = 'k', TUNE = 'i', KILL = 'x', BACK = 'u', NEW = 'n', PLAN = 'p';
 
     private static final class Row {
         char kind;
@@ -38,7 +38,7 @@ final class Todo extends Page {
     private JSONArray all = new JSONArray();                  // 前 live 个是要做的，后面的是做完的固定任务
     private int live;
     private ArrayList<Link.Plan> plans = new ArrayList<>();
-    private String made = "", open = "", fail = "";           // made：rows 是按什么情况排出来的；open：展开的是哪个任务
+    private String made = "", open = "";           // made：rows 是按什么情况排出来的；open：展开的是哪个任务
     private Row down;                                         // 手指按着的一行
     private boolean grip;
     private Job undo;
@@ -56,7 +56,7 @@ final class Todo extends Page {
     private float left() { return v.getWidth() * .185f; }
     private float right() { return v.getWidth() * .86f; }
 
-    @Override void reset() { old(); open = fail = ""; super.reset(); }
+    @Override void reset() { old(); open = ""; super.reset(); }
 
     /** 把一段字排成几行，每行不超过 w 宽 */
     private ArrayList<String> wrap(String t, float w, int most) {
@@ -97,7 +97,7 @@ final class Todo extends Page {
     private void old() { if (undo != null && SystemClock.uptimeMillis() - undoAt > UNDO) undo = null; }
 
     private String key() {
-        return st.p.getInt("rev", 0) + "|" + open + "|" + (undo != null) + word + "|" + fail + "|" + Link.planTurn + "|" + (from >= 0) + v.getWidth();
+        return st.p.getInt("rev", 0) + "|" + open + "|" + (undo != null) + word + "|" + Link.planTurn + "|" + (from >= 0) + v.getWidth();
     }
 
     private void fill() {
@@ -109,7 +109,6 @@ final class Todo extends Page {
         add(NEW, -1, -1, one("+ 纺织"), left(), 30);            // 拖的时候这几行也留着，列表不会往上缩
         plans = new ArrayList<>(Link.plans);
         for (int k = 0; k < plans.size(); k++) if (plans.get(k).to.isEmpty()) plan(k);
-        if (!fail.isEmpty()) add(FAIL, -1, -1, wrap(fail, right() - left(), 4), left(), 20);
         if (undo != null) add(BACK, -1, -1, one(word), left(), 26);
         for (int k = 0; k < all.length(); k++) {
             JSONObject t = all.optJSONObject(k);
@@ -172,7 +171,6 @@ final class Todo extends Page {
     }
 
     @Override void press(float x, float y) {
-        fail = "";
         down = at(y);
         grip = down != null && down.kind == TASK && x < left() && down.task < live && live > 1;
         v.invalidate();
@@ -185,7 +183,6 @@ final class Todo extends Page {
         if (r == null) return;
         try {
             if (r.kind == BACK) { Job j = undo; undo = null; j.run(); v.changed(false); scroll(0); return; }
-            if (r.kind == FAIL) return;
             Main m = (Main) v.getContext();
             if (r.kind == NEW) { m.write("", x1 -> { Link.weave(m, null, x1); v.invalidate(); }); return; }
             if (r.kind == PLAN) {
@@ -269,9 +266,7 @@ final class Todo extends Page {
         undoAt = SystemClock.uptimeMillis();
     }
 
-    /** 拆小没成 */
     void tuned(String id) { later(() -> Tasks.untune(st, id)); }
-    void failed(String why) { fail = why; v.invalidate(); }
 
     // ---- 拖动排序 ----
     @Override boolean onGrip() { return grip; }
@@ -294,9 +289,6 @@ final class Todo extends Page {
             v.changed(false);
         } catch (Exception ignored) { }
     }
-
-    /** 终端上刚完成的那一步改成拆小了：不用取消完成了 */
-    void uncleared() { undo = null; }
 
     /** 在终端上完成了一步：这里最上面出现“取消完成”。last：整个任务都做完了 */
     void cleared(String id, String step, boolean last) {
@@ -394,7 +386,6 @@ final class Todo extends Page {
             if (run) v.postInvalidateDelayed(90);             // 正在拆：字一直在乱码
             return;
         }
-        if (r.kind == FAIL) { for (int k = 0; k < r.lines.size(); k++) put(c, r.lines.get(k), r.left, base + k * line(), 36, RED, false); return; }
         if (r.kind == PIN || r.kind == TUNE) {
             JSONObject t = all.optJSONObject(r.task);
             put(c, r.lines.get(0), r.left, base, 36, r.kind == PIN && t.has("e") ? GOLD : MUTE, on);
@@ -405,14 +396,12 @@ final class Todo extends Page {
         if (r.kind == KILL) { cross(c, right() - 14 * u, y + 34 * u, on ? INK : MUTE); return; }
         JSONObject t = all.optJSONObject(r.task), s = t.optJSONArray("steps").optJSONObject(r.step);
         boolean now = r.kind == STEP && r.task < live && r.step == t.optInt("i"), done = r.kind == STEP && !now && (r.task >= live && !t.has("c") || s.optBoolean("d"));
-        boolean busy = now && r.task == 0 && Link.splitting.equals(s.optString("s"));
         int color = r.kind == GROUP ? 0xFFDCE5EE : now ? CYAN : done ? 0xFF6A788A : MUTE;
         for (int k = 0; k < r.lines.size(); k++) {
             String x = r.lines.get(k);
-            put(c, busy ? v.junk(x.length()) : x, r.left, base + k * line(), 36, color, now || on);
+            put(c, x, r.left, base + k * line(), 36, color, now || on);
             if (done) { p.setColor(color); float m = Math.round(base + k * line() - 13 * u); c.drawRect(r.left, m, r.left + wide(x, 36), m + 2 * u, p); }
         }
-        if (busy) v.postInvalidateDelayed(90);                // 正在拆小：字一直在乱码
     }
 
     /** 拖动用的横条：两列三排小竖点，和网页的一样 */

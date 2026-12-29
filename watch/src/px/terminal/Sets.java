@@ -19,9 +19,9 @@ final class Sets extends Page {
     /** 现在有哪几行。没有任务就没有合上双目，没有正在做的一步就没有时间 */
     private ArrayList<String> rows() {
         ArrayList<String> l = new ArrayList<>();
+        if (Tasks.head(st) != null) l.add("pause");
         if (Tasks.step(st) != null) l.add("time");
         for (String[] a : ALL) l.add(a[0]);
-        if (Tasks.head(st) != null) l.add("pause");
         return l;
     }
 

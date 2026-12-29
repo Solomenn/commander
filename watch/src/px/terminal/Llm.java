@@ -12,9 +12,9 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** 调用用户填的 LLM 接口（OpenAI 兼容的 /chat/completions）：拆任务，或者把卡住的一步再拆小。 */
+/** 调用用户填的 LLM 接口（OpenAI 兼容的 /chat/completions）：把一件事拆成步骤，按他说的微调，写总结。 */
 final class Llm {
-    /** 提示词在 assets 里，网页的试用模式读的是同一份：rule 是共同的规则，后面接 plan（拆任务）或 split（把一步拆小） */
+    /** 提示词在 assets 里，网页的试用模式读的是同一份：rule 是共同的规则，后面接 plan（把一件事拆成步骤） */
     private static String prompt(Store st, String name) throws Exception {
         return read(st.assets.open("rule.txt")) + read(st.assets.open(name + ".txt"));
     }
@@ -55,18 +55,6 @@ final class Llm {
     /** 定这个任务时他写的话；以前的任务没存，就是空的 */
     private static String words(JSONObject t) { return t.optString("w").isEmpty() ? "" : "\n他原来写的话：\n" + t.optString("w"); }
 
-    static JSONArray split(Store st, JSONObject task, String step) throws Exception {
-        StringBuilder all = new StringBuilder();
-        JSONArray s = task.getJSONArray("steps");
-        int i = task.optInt("i");
-        for (int k = Math.max(0, i - 3); k < Math.min(s.length(), i + 4); k++) all.append(k + 1).append(". ")
-            .append(s.getJSONObject(k).optString("x")).append(s.getJSONObject(k).optBoolean("d") ? "（已做完）" : "").append('\n');
-        String of = s.getJSONObject(i).optString("px");            // 这一步本身就是拆出来的：说明它原来属于哪一步
-        return json(st.p, prompt(st, "split"), "任务：" + task.optString("title") + "，共 " + s.length() + " 步" + words(task) + "\n前后几步：\n" + all
-            + (of.isEmpty() ? "" : "这一步是从“" + of + "”里拆出来的，还是太难。\n") + "他做不动的是这一步：" + step,
-            "steps", false, "low").getJSONArray("steps");
-    }
-
     /** LLM 没按 JSON 回答时再问一次，还不行就报错 */
     private static JSONObject json(SharedPreferences p, String system, String user, String field, boolean mayAsk, String effort) throws Exception {
         for (int k = 0; ; k++) {
@@ -80,7 +68,7 @@ final class Llm {
     }
 
     /** effort 是 DeepSeek 的思考程度：low 或 high；空的表示不思考。别家接口不带这两个参数 */
-    /** 拆任务和拆小时让 DeepSeek 能联网；它说这个模型不能联网（400），就不联网再问一次 */
+    /** 纺织时让 DeepSeek 能联网；它说这个模型不能联网（400），就不联网再问一次 */
     static String call(SharedPreferences p, String system, String user, String effort) throws Exception {
         boolean web = !effort.isEmpty() && p.getString("base", "").contains("deepseek.com");
         try { return call(p, system, user, effort, web); }
@@ -89,7 +77,7 @@ final class Llm {
 
     private static String call(SharedPreferences p, String system, String user, String effort, boolean web) throws Exception {
         String base = p.getString("base", ""), key = p.getString("key", ""), model = p.getString("model", "");
-        if (base.isEmpty() || model.isEmpty()) throw new Exception("还没填 LLM 接口。");
+        if (base.isEmpty() || model.isEmpty()) throw new Exception("去 iPhone 或 Mac 上填 LLM 接口。");
         String url = base.replaceAll("/+$", "");
         if (!url.endsWith("/chat/completions")) url += "/chat/completions";
 

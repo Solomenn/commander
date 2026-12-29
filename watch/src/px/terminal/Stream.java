@@ -5,7 +5,7 @@ import android.os.SystemClock;
 import java.util.ArrayList;
 import java.util.Random;
 
-/** 终端屏幕里字后面的东西，和网页上的一样：往下落的数据流；正在拆小时一行往左、一行往右的乱码流；屏幕边缘的微光；指令到时扫过的亮线 */
+/** 终端屏幕里字后面的东西，和网页上的一样：往下落的数据流；屏幕边缘的微光；指令到时扫过的亮线 */
 final class Stream {
     private static final String JUNK = "!#$%&*+/<=>?@[]^{|}~0123456789ABCDEFGHKMNPRSTVXYZ";
 
@@ -48,24 +48,6 @@ final class Stream {
             }
         }
         drops.removeIf(d -> d.y - d.n * row > w);
-    }
-
-    /** 正在拆小 */
-    void busy(Canvas c, float w, float u) {
-        long t = SystemClock.uptimeMillis() % 3600000;
-        float cell = 24 * u;
-        p.setTextSize(24 * u);
-        p.setColor(0xFF3C9DB0);
-        int n = 0;
-        for (float y = 18 * u; y < w; y += 32 * u, n++) {
-            int way = n % 2 == 0 ? -1 : 1;
-            float run = t * .056f * u * way, off = run % cell;
-            for (int k = -1; k <= w / cell + 1; k++) {
-                int h = (k - (int) (run / cell)) * 7919 + n * 104729 + (int) (t / (260 + n % 5 * 90)) * 31;
-                p.setAlpha(Math.round(255 * (.3f + Math.floorMod(h, 7) * .05f)));
-                c.drawText(at(h), k * cell + off, y + 9 * u, p);
-            }
-        }
     }
 
     /** 屏幕边缘往里透的一点光 */
