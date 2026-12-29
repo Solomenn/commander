@@ -13,7 +13,7 @@ final class Clock {
     static java.util.function.LongSupplier now = System::currentTimeMillis;      // 现在几点；测试时换成能快进的
     private final SharedPreferences p;
     private final Log log;
-    Clock(Context c) { p = c.getSharedPreferences("t", 0); log = new Log(c); for (int k = 0; k < 4; k += 3) if (pick(k, 0) == 0 && pick(k, 1) == 0) p.edit().putInt("n" + k + 1, 5).commit(); }
+    Clock(Context c) { p = c.getSharedPreferences("t", 0); log = new Log(c); for (int k = 0; k < 4; k += 3) { if (pick(k, 0) > 59) p.edit().putInt("n" + k + 2, pick(k, 0) / 60).putInt("n" + k + 0, pick(k, 0) % 60).commit(); if (short0(k) && pick(k, 1) == 0) p.edit().putInt("n" + k + 1, 5).commit(); } }      // 以前没有小时，存的是 90 分：换成 1 小时 30 分
 
     /** 设置里选的。vib 震动：0 关 1 轻 2 重；snd 声音：0 关 1 开；lit 开着时屏幕常亮：0 关 1 开；long 第四个专注后面休息几分钟 */
     int set(String x) { return p.getInt("set_" + x, x.equals("vib") ? 2 : x.equals("lit") ? 1 : x.equals("long") ? 15 : 0); }
@@ -98,22 +98,24 @@ final class Clock {
         for (int i = 0; g != null && i < g.length(); i++) { org.json.JSONArray a = g.optJSONArray(i); l.add(new long[]{a.optLong(0), a.optLong(1, now)}); }
     }
 
-    // ---- 选好的长短：倒计时是分、秒，番茄钟是专注几分、休息几分 ----
-    private static final int[][] FIRST = {{5, 0}, null, {25, 5}, {10, 0}}, STEP = {{1, 5}, null, {5, 1}, {1, 5}}, LOW = {{0, 0}, null, {5, 1}, {0, 0}}, HIGH = {{180, 55}, null, {90, 30}, {180, 55}};
+    // ---- 选好的长短：倒计时和固定是分、秒、时，番茄钟是专注几分、休息几分 ----
+    private static final int[][] FIRST = {{5, 0, 0}, null, {25, 5}, {10, 0, 0}}, STEP = {{1, 5, 1}, null, {5, 1}, {1, 5, 1}}, LOW = {{0, 0, 0}, null, {5, 1}, {0, 0, 0}}, HIGH = {{59, 55, 23}, null, {90, 30}, {59, 55, 23}};
+    /** 倒计时、固定选的是 0 小时 0 分吗 */
+    private boolean short0(int k) { return pick(k, 0) == 0 && pick(k, 2) == 0; }
     int pick(int k, int col) { return p.getInt("n" + k + col, FIRST[k][col]); }
-    /** 往下数第 d 格是多少；没有这一格就返回 -1。秒转着圈选；0 分时没有 0 秒，最短 5 秒 */
+    /** 往下数第 d 格是多少；没有这一格就返回 -1。倒计时和固定的分、秒转着圈选；0 时 0 分时没有 0 秒，最短 5 秒 */
     int near(int k, int col, int d) {
         int v = pick(k, col) + d * STEP[k][col];
-        if (k != 2 && col == 1 && pick(k, 0) == 0) return (Math.floorMod(pick(k, 1) / 5 - 1 + d, 11) + 1) * 5;
-        if (k != 2 && col == 1) return Math.floorMod(v, 60);
+        if (k != 2 && col == 1 && short0(k)) return (Math.floorMod(pick(k, 1) / 5 - 1 + d, 11) + 1) * 5;
+        if (k != 2 && col != 2) return Math.floorMod(v, 60);
         return v < LOW[k][col] || v > HIGH[k][col] ? -1 : v;
     }
     boolean move(int k, int col, int d) {
         int v = near(k, col, d);
         if (v < 0 || v == pick(k, col)) return false;
         SharedPreferences.Editor e = p.edit().putInt("n" + k + col, v);
-        if (k != 2 && col == 0 && v == 0 && pick(k, 1) == 0) e.putInt("n" + k + 1, 5).putBoolean("five" + k, true);      // 选到 0 分 0 秒：秒先变成 5；没碰过秒又转回 1 分，秒也回到 0
-        else if (p.getBoolean("five" + k, false)) { if (col == 0) e.putInt("n" + k + 1, 0); e.putBoolean("five" + k, false); }
+        if (k != 2 && col != 1 && v == 0 && pick(k, 2 - col) == 0 && pick(k, 1) == 0) e.putInt("n" + k + 1, 5).putBoolean("five" + k, true);      // 选到 0 分 0 秒：秒先变成 5；没碰过秒又转回 1 分，秒也回到 0
+        else if (p.getBoolean("five" + k, false)) { if (col != 1) e.putInt("n" + k + 1, 0); e.putBoolean("five" + k, false); }
         e.commit();
         return true;
     }
@@ -124,7 +126,7 @@ final class Clock {
     /** 现在这一段多长：第四个专注后面的休息用设置里的长休息，不会比平时的休息短 */
     long whole(int k) {
         if (k == 0 && p.getLong("len", 0) > 0) return p.getLong("len", 0);
-        if (k != 2) return (pick(k, 0) * 60 + pick(k, 1)) * 1000L;
+        if (k != 2) return (pick(k, 2) * 3600 + pick(k, 0) * 60 + pick(k, 1)) * 1000L;
         return (!rest() ? pick(2, 0) : round() == 3 ? Math.max(set("long"), pick(2, 1)) : pick(2, 1)) * 60000L;
     }
 
@@ -145,22 +147,6 @@ final class Clock {
         else if (k == 0 && s == OVER) clear(k);
         else if (k == 1) { set(k, RUN, now); from(k, now); }
         else if (whole(k) > 0) { set(k, RUN, now + whole(k)); from(k, now); }
-    }
-
-    /** 刚点开始，走了还不到 10 秒吗：多半是点错了。番茄钟的休息是自己开始的，不算 */
-    boolean fresh(int k, long now) {
-        if (state(k) != RUN || k == 2 && rest()) return false;
-        long sum = 0;
-        org.json.JSONArray g = runs(k);
-        for (int i = 0; i < g.length(); i++) sum += g.optJSONArray(i).optLong(1, now) - g.optJSONArray(i).optLong(0);
-        return sum < Log.LEAST;
-    }
-    /** 点错了：当作没开始过。番茄钟回到等着开始这一个，前面做完的留着 */
-    synchronized void undo(int k) {
-        if (k != 2 || round() == 0) { clear(k); return; }
-        to(2, now.getAsLong());
-        p.edit().remove("g2").commit();
-        set(2, OVER, 0);
     }
 
     /** 不休息了：只结束这次休息，做完的几个留着，等他点一下开始下一个 */

@@ -12,7 +12,7 @@ import android.view.animation.DecelerateInterpolator;
  * 走着时花下面有一根短线，和指令终端一样越走越短，剩不到六分之一变红。
  * 一屏只有三样：上面一行字，中间的时间，下面一朵花。
  * 点一下：开始；合上双目时接着走。走着时点了没反应，不怕蹭到。
- * 按住，边上的圆圈跑满一圈（1 秒）：走着就合上双目，合上双目就接着走。终止故意做得难一点，免得随手放弃：合上双目时往上滑，最底下才出来 ×，4 秒后自己收起；按住 × 3 秒，圆圈跑满才终止，中途松手不算。刚开始不到 10 秒是点错了，按满一圈就当没开始过。番茄钟休息时终止，只结束这次休息。
+ * 按住，边上的圆圈跑满一圈（1 秒）：走着就合上双目，合上双目就接着走。终止故意做得难一点，免得随手放弃：合上双目时往上滑，花的位置才出来 ×，4 秒后自己收起；按住 × 3 秒，圆圈跑满才终止，中途松手不算。番茄钟休息时终止，只结束这次休息。
  * 固定那一页：点一下就开始，按满一圈是废止，那一行变成“撤回”，留 20 秒；加号是新存一个。没开始时上下滑或转表冠选长短。左右滑，或点上面那行字的左边、右边，换一种。
  */
 final class Face extends View {
@@ -56,7 +56,7 @@ final class Face extends View {
     private ValueAnimator glide;
     private int axis;                                         // 手指往哪边动：0 还没定，1 左右翻页，2 上下选数，3 已经用掉了
     private float x0, y0, yLast, turn;
-    private final int[] col = new int[LAST + 1];                     // 表冠转哪一列：最后碰过的那一列
+    private final int[] col = new int[LAST + 1];                     // 表冠转哪一列：最后碰过的那一列。0 是分，番茄钟是专注；1 是秒，番茄钟是休息；2 是时
     private float slip;                                       // 选数时，离正中间差几格
     private long heldAt;
     private VelocityTracker speed;
@@ -99,7 +99,7 @@ final class Face extends View {
         glide.start();
     }
 
-    void cancel() { if (ending) shown = SystemClock.uptimeMillis(); ending = wrong = false; heldAt = 0; removeCallbacks(full); }
+    void cancel() { if (ending) shown = SystemClock.uptimeMillis(); ending = false; heldAt = 0; removeCallbacks(full); }
 
     /** 滚轮转 d 格，画面从原来的地方滑过去；到头就停。返回转了几格 */
     private int roll(int n, int d) {
@@ -113,21 +113,20 @@ final class Face extends View {
     /** 按满一圈。走着：合上双目；合上双目：接着走；到点了：和点一下一样；固定那一页：废止按着的那个 */
     private void full() {
         int n = here(), s = k.state(n);
-        boolean stop = ending, slip = wrong;
+        boolean stop = ending;
         cancel();
         shown = -9999;
         axis = 3;                                             // 松手时不再算点了一下
         if (stop) { end(n); return; }
         if (n == FIX) { int j = real(row(y0)); gone = k.fixed().optJSONObject(j); goneAt = j; goneT = SystemClock.uptimeMillis(); k.drop(j); scroll(0); }
-        else { boolean back = n == 0 && (s == Clock.OVER || slip) && k.fix(); if (slip) k.undo(n); else k.tap(n, Clock.now.getAsLong()); if (back) go(FIX, true); }
+        else { boolean back = n == 0 && s == Clock.OVER && k.fix(); k.tap(n, Clock.now.getAsLong()); if (back) go(FIX, true); }
         feel(HapticFeedbackConstants.LONG_PRESS);
         Ring.act(getContext(), "hush");
         invalidate();
     }
     private long shown = -9999;                               // 什么时候往上滑出了 ×
     private boolean ending;                                   // 正按着 ×
-    private boolean wrong;                                    // 按下时刚开始不到 10 秒：按满就当没开始过
-    private boolean low(float x, float y) { return y > 396 * u() && Math.abs(x - getWidth() / 2f) < 120 * u(); }      // × 那一块
+    private boolean low(float x, float y) { return y > 290 * u() && Math.abs(x - getWidth() / 2f) < 130 * u(); }      // × 那一块：时间下面整片都算
     private int need() { return ending ? 3000 : HOLD; }       // 要按多久圆圈才跑满
     /** × 现在露着吗：往上滑出来以后 4 秒，按着它时不收 */
     private boolean open(int n) { return cross(n) && (ending || SystemClock.uptimeMillis() - shown < 4000); }
@@ -347,15 +346,15 @@ final class Face extends View {
             from = page;
             x0 = x; y0 = yLast = y;
             speed = VelocityTracker.obtain();
-            if (axis == 0 && (k.state(here()) != Clock.IDLE || here() == FIX && naming == null && row(y) >= 0 && row(y) < rows().length() && !undo(row(y)))) { ending = open(here()) && low(x, y); wrong = here() < FIX && k.fresh(here(), Clock.now.getAsLong()); heldAt = SystemClock.uptimeMillis(); postDelayed(full, need()); invalidate(); }
+            if (axis == 0 && (k.state(here()) != Clock.IDLE || here() == FIX && naming == null && row(y) >= 0 && row(y) < rows().length() && !undo(row(y)))) { ending = open(here()) && low(x, y); heldAt = SystemClock.uptimeMillis(); postDelayed(full, need()); invalidate(); }
         }
         if (speed == null) return true;
         speed.addMovement(e);
         float dx = x - x0, dy = y - y0;
-        if (a == MotionEvent.ACTION_MOVE && axis == 0 && Math.hypot(dx, dy) > w * .05f) {
+        if (a == MotionEvent.ACTION_MOVE && axis == 0 && Math.hypot(dx, dy) > w * (ending ? .2f : .05f)) {      // 按着 × 要按 3 秒，手指难免挪一点：挪得远了才不算
             cancel();
             axis = Math.abs(dx) > Math.abs(dy) * 1.2f ? here() == FIX && naming != null ? 5 : 1 : pickable(here()) ? 2 : here() >= FIX ? 4 : 3;      // 4 滚动固定、记录那两页，5 正在新存一个，向右滑是不存了
-            if (axis == 1) x0 += Math.signum(dx) * w * .05f; else col[here()] = x0 < w / 2 ? 0 : 1;
+            if (axis == 1) x0 += Math.signum(dx) * w * .05f; else col[here()] = here() == 2 ? x0 < w / 2 ? 0 : 1 : x0 < w / 2 - 65 * u ? 2 : x0 < w / 2 + 65 * u ? 0 : 1;
             yLast = y;
         }
         if (axis == 1 && a != MotionEvent.ACTION_DOWN) { page = Math.max(0, Math.min(LAST, from - (x - x0) / w)); invalidate(); }
@@ -496,7 +495,8 @@ final class Face extends View {
             if (t < NOISE) return;
         }
         // 下面：花。没开始时是满亮的，走着时照旧一明一暗，暂停时暗下去，到点时像盖章一样落下来
-        if (s == Clock.OVER) seal(c, m, t - 1100); else flower(c, m - 40.5f * u, 330 * u, 3 * u, s == Clock.PAUSE ? .35f : 1);
+        if (open(n)) cross(c, m, 367 * u);                   // 往上滑出来的 ×，在花的位置
+        else if (s == Clock.OVER) seal(c, m, t - 1100); else flower(c, m - 40.5f * u, 330 * u, 3 * u, s == Clock.PAUSE ? .35f : 1);
         if (n < FIX) foot(c, n);
         if (n == 0 && s == Clock.OVER) { if (!k.name().isEmpty()) mid(c, fit(k.name(), 230 * u), m, HEAD * u, 36, NAME, false); mid(c, lock("_CLEAR_", n), m, MID * u, 72, CYAN, true); return; }
 
@@ -508,7 +508,7 @@ final class Face extends View {
         }
 
         // 上面：一行字
-        boolean quit = n == here() && (ending || wrong) && turning();      // 按着 ×，或刚开始就按住：字逐个变成“终止”
+        boolean quit = n == here() && ending && turning();      // 按着 ×：字逐个变成“终止”
         String say = quit ? turn("终止") : s == Clock.PAUSE ? "合上双目" : n == FIX && !naming.isEmpty() ? fit(naming, 230 * u) : n == 0 && !k.name().isEmpty() ? fit(k.name(), 230 * u) : n == 2 && s != Clock.IDLE ? k.rest() ? "休息" : "专注" : WORDS[n];
         int top = s == Clock.PAUSE ? DIM : s == Clock.IDLE ? NAME : hue;
         if (s == Clock.IDLE && n == here()) top = top & 0xFFFFFF | (int) (255 * (1 - slide)) << 24;      // 转滚轮时让开
@@ -531,7 +531,7 @@ final class Face extends View {
 
         // 中间：时间
         if (pickable(n)) {
-            if (n != 2) { wheel(c, n, 0, m - 78 * u); wheel(c, n, 1, m + 78 * u); digits(c, ":", m, MID * u, 6, INK); }
+            if (n != 2) { wheel(c, n, 2, m - 130 * u); wheel(c, n, 0, m); wheel(c, n, 1, m + 130 * u); digits(c, ":", m - 65 * u, MID * u, 5, INK); digits(c, ":", m + 65 * u, MID * u, 5, INK); }      // 时、分、秒
             else {
                 wheel(c, n, 0, m - 84 * u);
                 wheel(c, n, 1, m + 84 * u);
@@ -551,7 +551,7 @@ final class Face extends View {
     private int graceSeen = -1;                               // 屏上写着的层数
     private boolean graceDown;                                // 刚才是掉了一层
     private long graceAt;                                     // 什么时候变的
-    /** 最底下一行，和指令终端一样：加护几层，0 层不写；层数变了从乱码里逐字定住，掉了先变红。× 露着时跟在后面 */
+    /** 最底下一行，和指令终端一样：加护几层，0 层不写；层数变了从乱码里逐字定住，掉了先变红 */
     private void foot(Canvas c, int n) {
         int u = u();
         long now = SystemClock.uptimeMillis();
@@ -565,13 +565,14 @@ final class Face extends View {
         p.setTypeface(pixel);
         p.setTextSize(24 * u);
         p.setStyle(Paint.Style.FILL);
-        float side = open(n) ? 27 * u : 0, wa = p.measureText(a), gap = a.isEmpty() || side == 0 ? 0 : 18 * u, l = (getWidth() - wa - gap - side) / 2;
         p.setColor(graceDown && now - graceAt < 1200 ? RED : REST);
-        c.drawText(a, Math.round(l), 445 * u, p);
-        if (side == 0) return;
-        float x = Math.round(l + wa + gap + side / 2);
+        c.drawText(a, Math.round((getWidth() - p.measureText(a)) / 2), 445 * u, p);
+    }
+    private void cross(Canvas c, float x, float y) {
+        int u = u();
+        p.setStyle(Paint.Style.FILL);
         p.setColor(DIM);
-        for (int j = -4; j <= 4; j++) for (int g = -1; g <= 1; g += 2) c.drawRect(x + (j * 3 - 1.5f) * u, (437 + g * j * 3 - 1.5f) * u, x + (j * 3 + 1.5f) * u, (437 + g * j * 3 + 1.5f) * u, p);
+        for (int j = -5; j <= 5; j++) for (int g = -1; g <= 1; g += 2) c.drawRect(x + (j * 6 - 3) * u, y + (g * j * 6 - 3) * u, x + (j * 6 + 3) * u, y + (g * j * 6 + 3) * u, p);
     }
 
     /** 第 n 页的左边（way 是 -1）或右边（1）有没有正在走的、合着双目的、等着开始下一个的 */
@@ -639,7 +640,7 @@ final class Face extends View {
             if (v < 0) continue;
             float a = Math.abs(d - off), y = (MID + (d - off) * ROW) * u();
             String t = n != 2 ? two(v) : "" + v;
-            if (a < .5f) digits(c, t, x, y, t.length() > 2 ? 4 : 6, INK); else if (mine && slide > 0) digits(c, t, x, y + (d > off ? 12 : -12) * u(), 3, Color.argb((int) (255 * slide), 0x3A, 0x76, 0x83));
+            if (a < .5f) digits(c, t, x, y, n != 2 ? 5 : 6, INK); else if (mine && slide > 0) digits(c, t, x, y + (d > off ? 12 : -12) * u(), 3, Color.argb((int) (255 * slide), 0x3A, 0x76, 0x83));
         }
         if (mine && slide > 0 && slide < 1) postInvalidateOnAnimation();
     }
@@ -714,8 +715,7 @@ final class Face extends View {
             c.translate(w / 2 + (float) Math.cos(way) * far, w / 2 + (float) Math.sin(way) * far);
             c.rotate(turn + spin * q);
             c.scale(z, z * (.4f + .6f * (float) Math.abs(Math.cos(q * 5 * f + k))));
-            float side = Math.abs((float) Math.cos(way) * far) / u(), clear = open(here()) && Math.sin(way) > 0 ? Math.max(0, Math.min(1, (side - 64) / 30)) : 1;      // 最底下有 × 时，飘到那里就淡掉，不盖住它
-            air.setAlpha((int) (235 * clear * Math.min(1, FIX - page) * Math.min(1, q * 9) * Math.min(1, (1 - q) * 7)));
+            air.setAlpha((int) (235 * Math.min(1, FIX - page) * Math.min(1, q * 9) * Math.min(1, (1 - q) * 7)));
             c.drawBitmap(leaf(kind), -100, -100, air);
             c.restore();
         }
