@@ -25,8 +25,13 @@ public final class Main extends Activity {
         if (new Clock(this).set("lit") == 1) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
-    @Override protected void onResume() { super.onResume(); Ring.changed = () -> runOnUiThread(face::refresh); Ring.act(this, "check"); face.wake(); face.refresh(); }
-    @Override protected void onPause() { Ring.changed = () -> { }; face.cancel(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); Ring.front = true; Ring.changed = () -> runOnUiThread(face::refresh); Ring.act(this, "check"); face.wake(); face.refresh(); }
+    @Override protected void onPause() {
+        Ring.front = !getSystemService(android.os.PowerManager.class).isInteractive();      // 是熄屏，还是他自己退出去的
+        Ring.changed = () -> { }; face.cancel();
+        if (!Ring.front) Ring.act(this, "check");             // 他退出去了：没有在走的，服务就停
+        super.onPause();
+    }
 
     @Override public void onBackPressed() { if (!face.back()) super.onBackPressed(); }
 

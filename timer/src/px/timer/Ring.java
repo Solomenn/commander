@@ -12,11 +12,18 @@ public final class Ring extends Service {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable quiet = this::hush;
     static volatile boolean ringing;                          // 正在一直震
+    /** 熄屏时屏上是指令计时吗：是，再亮屏就直接回到它，不停在锁屏或表盘；他自己退出去的，就不回。和指令终端一样 */
+    static volatile boolean front;
+    private final BroadcastReceiver lit = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { if (front) show(); }
+    };
 
     /** what：check 看有没有到点的，重设闹钟；hush 别震了 */
     static void act(Context c, String what) { c.startForegroundService(new Intent(c, Ring.class).putExtra("what", what)); }
 
     @Override public IBinder onBind(Intent i) { return null; }
+    @Override public void onCreate() { registerReceiver(lit, new IntentFilter(Intent.ACTION_SCREEN_ON)); }
+    @Override public void onDestroy() { unregisterReceiver(lit); }
 
     @Override public int onStartCommand(Intent i, int f, int id) {
         Clock k = new Clock(this);
@@ -38,7 +45,7 @@ public final class Ring extends Service {
         if (i != null && "hush".equals(i.getStringExtra("what"))) hush();
         if (ring != Clock.SILENT) ring(ring == Clock.LONG);
         changed.run();
-        if (n < 0 && !ringing) { stopForeground(true); stopSelf(); }
+        if (n < 0) rest();
         return START_STICKY;
     }
 
@@ -53,8 +60,16 @@ public final class Ring extends Service {
         if (on) h.postDelayed(quiet, MINUTE);
         getSystemService(NotificationManager.class).notify(2, new Notification.Builder(this, "over").setSmallIcon(R.drawable.icon).setContentTitle("指令计时")
             .setCategory(Notification.CATEGORY_ALARM).setAutoCancel(true).setContentIntent(open()).setFullScreenIntent(open(), true).build());
+        show();
+    }
+
+    /** 把画面打开到最前面，锁屏上也能显示 */
+    private void show() {
         try { startActivity(new Intent(this, Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
     }
+
+    /** 没有要等的了，就停；屏上还是指令计时的话先留着，等亮屏 */
+    private void rest() { if (!ringing && !front) { stopForeground(true); stopSelf(); } }
 
     private static final AudioAttributes ALARM = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build();      // 闹钟这一级：开着勿扰也震、也响
 
@@ -98,7 +113,7 @@ public final class Ring extends Service {
         ringing = false;
         getSystemService(Vibrator.class).cancel();
         still();
-        if (new Clock(this).next() < 0) { stopForeground(true); stopSelf(); }
+        if (new Clock(this).next() < 0) rest();
     }
 
     private PendingIntent open() { return PendingIntent.getActivity(this, 0, new Intent(this, Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), 0); }
